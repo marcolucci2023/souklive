@@ -270,5 +270,8 @@ export const ar: DeepString<TranslationDictionary> = {
     imageCompressionFailed: 'فشل ضغط الصورة داخل المتصفح.',
     genericError: 'حدث خطأ غير متوقع. يرجى المحاولة مجدداً.',
     authError: 'فشل تسجيل الدخول. تحقق من المعلومات.',
+    emailRateLimit: 'تم تجاوز حد إرسال رسائل البريد في الخطة المجانية لـ Supabase (رسالتان في الساعة). عطّل تأكيد البريد مؤقتاً في Supabase أو حاول لاحقاً.',
+    emailNotConfirmed: 'البريد الإلكتروني غير مؤكد. اضغط على رابط التأكيد في بريدك أو أكّد الحساب من لوحة Supabase.',
+    providerNotEnabled: 'تسجيل الدخول عبر Google غير مفعل بعد في Supabase (Authentication → Providers → Google).',
   },
 };
