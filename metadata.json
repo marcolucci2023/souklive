@@ -1,0 +1,6 @@
+{
+  "name": "SOUKLIVE.ma",
+  "description": "Programme des ventes en direct (Facebook, Instagram, TikTok, YouTube) au Maroc — ventes par WhatsApp et paiement à la livraison.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
