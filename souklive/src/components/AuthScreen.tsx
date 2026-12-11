@@ -194,10 +194,10 @@ export function AuthScreen() {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-      {/* Panneau visuel style Whatnot aux couleurs SOUKLIVE (obsidienne + émeraude marocaine) */}
-      <aside className="lg:col-span-5 rounded-3xl bg-[#111315] text-white p-6 sm:p-8 flex flex-col justify-between gap-6">
+      {/* Panneau visuel style Whatnot avec nuances sobres cèdre, obsidienne et touche safran */}
+      <aside className="lg:col-span-5 rounded-3xl bg-gradient-to-br from-[#111315] via-[#142024] to-[#0E3F3B] text-white p-6 sm:p-8 flex flex-col justify-between gap-6">
         <div className="space-y-5">
-          <div className="flex items-center gap-2 text-xs font-bold tracking-wide text-teal-400">
+          <div className="flex items-center gap-2 text-xs font-bold tracking-wide text-amber-300">
             <Radio className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{t.auth.heroKicker}</span>
           </div>
@@ -206,13 +206,13 @@ export function AuthScreen() {
             {t.auth.heroTitle}
           </h1>
 
-          <p className="text-sm text-slate-300 leading-relaxed">
+          <p className="text-sm text-slate-200 leading-relaxed">
             {t.auth.heroSubtitle}
           </p>
 
           <ul className="space-y-3 pt-2">
             <li className="flex items-center gap-3 rounded-2xl bg-white/5 border border-white/10 p-3.5">
-              <span className="h-9 w-9 shrink-0 rounded-xl bg-teal-600/20 text-teal-300 flex items-center justify-center">
+              <span className="h-9 w-9 shrink-0 rounded-xl bg-teal-500/20 text-teal-300 flex items-center justify-center">
                 <Calendar className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="text-xs sm:text-sm font-medium text-slate-100">
@@ -221,7 +221,7 @@ export function AuthScreen() {
             </li>
 
             <li className="flex items-center gap-3 rounded-2xl bg-white/5 border border-white/10 p-3.5">
-              <span className="h-9 w-9 shrink-0 rounded-xl bg-teal-600/20 text-teal-300 flex items-center justify-center">
+              <span className="h-9 w-9 shrink-0 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center">
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="text-xs sm:text-sm font-medium text-slate-100">
@@ -230,7 +230,7 @@ export function AuthScreen() {
             </li>
 
             <li className="flex items-center gap-3 rounded-2xl bg-white/5 border border-white/10 p-3.5">
-              <span className="h-9 w-9 shrink-0 rounded-xl bg-teal-600/20 text-teal-300 flex items-center justify-center">
+              <span className="h-9 w-9 shrink-0 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center">
                 <Banknote className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="text-xs sm:text-sm font-medium text-slate-100">
