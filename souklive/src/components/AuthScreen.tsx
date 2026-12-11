@@ -19,6 +19,16 @@ export function AuthScreen() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
+  const formatAuthError = (raw: string) => {
+    const lower = raw.toLowerCase();
+    if (lower.includes('rate limit')) return t.validation.emailRateLimit;
+    if (lower.includes('not confirmed')) return t.validation.emailNotConfirmed;
+    if (lower.includes('not enabled') || lower.includes('unsupported provider')) {
+      return t.validation.providerNotEnabled;
+    }
+    return `${t.validation.authError} (${raw})`;
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -45,7 +55,7 @@ export function AuthScreen() {
       if (mode === 'signin') {
         const { error } = await signInWithEmail(email, password);
         if (error) {
-          setErrorMsg(`${t.validation.authError} (${error})`);
+          setErrorMsg(formatAuthError(error));
         }
       } else {
         const { error, needsEmailConfirmation } = await signUpWithEmail(
@@ -55,7 +65,7 @@ export function AuthScreen() {
           roleChoice
         );
         if (error) {
-          setErrorMsg(`${t.validation.authError} (${error})`);
+          setErrorMsg(formatAuthError(error));
         } else if (needsEmailConfirmation) {
           setInfoMsg(t.auth.checkEmailNotice);
         }
@@ -72,7 +82,7 @@ export function AuthScreen() {
     try {
       const { error } = await signInWithGoogle(roleChoice);
       if (error) {
-        setErrorMsg(error);
+        setErrorMsg(formatAuthError(error));
         setGoogleLoading(false);
       }
     } catch {
