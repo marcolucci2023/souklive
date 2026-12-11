@@ -1,11 +1,28 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { slugifyShopName } from '../lib/validation';
 import type { Profile, Seller } from '../types/database';
 
 export type SignupRoleChoice = 'buyer' | 'seller';
 
+export interface SignupExtraFields {
+  city?: string;
+  whatsappPhone?: string | null;
+  shopName?: string;
+  shopCategory?: string;
+  shopWhatsapp?: string | null;
+}
+
+export interface PendingSellerDraft {
+  shopName: string;
+  city: string;
+  category: string;
+  whatsappNumber: string;
+}
+
 const PENDING_ROLE_KEY = 'souklive_pending_role';
+const PENDING_SELLER_DRAFT_KEY = 'souklive_pending_seller_draft';
 
 interface AuthContextValue {
   session: Session | null;
@@ -14,13 +31,15 @@ interface AuthContextValue {
   seller: Seller | null;
   loading: boolean;
   pendingSellerOnboarding: boolean;
+  pendingSellerDraft: PendingSellerDraft | null;
   clearPendingSellerOnboarding: () => void;
   signInWithEmail: (email: string, password: string) => Promise<{ error: string | null }>;
   signUpWithEmail: (
     email: string,
     password: string,
     fullName: string,
-    roleChoice: SignupRoleChoice
+    roleChoice: SignupRoleChoice,
+    extra?: SignupExtraFields
   ) => Promise<{ error: string | null; needsEmailConfirmation: boolean }>;
   signInWithGoogle: (roleChoice: SignupRoleChoice) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
@@ -29,12 +48,23 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function readPendingSellerDraft(): PendingSellerDraft | null {
+  try {
+    const raw = window.localStorage.getItem(PENDING_SELLER_DRAFT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as PendingSellerDraft;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [seller, setSeller] = useState<Seller | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(supabase));
   const [pendingSellerOnboarding, setPendingSellerOnboarding] = useState<boolean>(false);
+  const [pendingSellerDraft, setPendingSellerDraft] = useState<PendingSellerDraft | null>(null);
 
   const loadAccountData = useCallback(async (userId: string) => {
     if (!supabase) return;
@@ -49,9 +79,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const pendingRole = window.localStorage.getItem(PENDING_ROLE_KEY);
     if (pendingRole === 'seller' && !sellerData) {
+      setPendingSellerDraft(readPendingSellerDraft());
       setPendingSellerOnboarding(true);
     } else if (sellerData) {
       window.localStorage.removeItem(PENDING_ROLE_KEY);
+      window.localStorage.removeItem(PENDING_SELLER_DRAFT_KEY);
+      setPendingSellerDraft(null);
       setPendingSellerOnboarding(false);
     }
   }, []);
@@ -89,6 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(null);
         setSeller(null);
         setPendingSellerOnboarding(false);
+        setPendingSellerDraft(null);
       }
       if (mounted) setLoading(false);
     });
@@ -107,6 +141,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearPendingSellerOnboarding = useCallback(() => {
     window.localStorage.removeItem(PENDING_ROLE_KEY);
+    window.localStorage.removeItem(PENDING_SELLER_DRAFT_KEY);
+    setPendingSellerDraft(null);
     setPendingSellerOnboarding(false);
   }, []);
 
@@ -120,10 +156,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     email: string,
     password: string,
     fullName: string,
-    roleChoice: SignupRoleChoice
+    roleChoice: SignupRoleChoice,
+    extra?: SignupExtraFields
   ) => {
     if (!supabase) return { error: 'Supabase non configuré', needsEmailConfirmation: false };
     window.localStorage.setItem(PENDING_ROLE_KEY, roleChoice);
+
+    if (roleChoice === 'seller' && extra?.shopName && extra?.shopWhatsapp) {
+      const draft: PendingSellerDraft = {
+        shopName: extra.shopName.trim(),
+        city: extra.city || 'casablanca',
+        category: extra.shopCategory || 'fashion_women',
+        whatsappNumber: extra.shopWhatsapp,
+      };
+      window.localStorage.setItem(PENDING_SELLER_DRAFT_KEY, JSON.stringify(draft));
+      setPendingSellerDraft(draft);
+    }
 
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
@@ -139,13 +187,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (error) {
       window.localStorage.removeItem(PENDING_ROLE_KEY);
+      window.localStorage.removeItem(PENDING_SELLER_DRAFT_KEY);
       return { error: error.message, needsEmailConfirmation: false };
     }
 
     const needsEmailConfirmation = !data.session;
     if (data.session?.user) {
-      await loadAccountData(data.session.user.id);
+      const userId = data.session.user.id;
+
+      // Mettre à jour ville et WhatsApp privé acheteur si fournis
+      if (extra?.city || extra?.whatsappPhone) {
+        await supabase
+          .from('profiles')
+          .update({
+            city: extra.city || null,
+            whatsapp_phone: roleChoice === 'buyer' ? extra.whatsappPhone || null : null,
+          })
+          .eq('id', userId);
+      }
+
+      // Si vendeur avec boutique renseignée, créer la boutique immédiatement (déclenche promote_profile_to_seller)
+      if (roleChoice === 'seller' && extra?.shopName && extra?.shopWhatsapp) {
+        const { error: sellerErr } = await supabase.from('sellers').insert({
+          user_id: userId,
+          shop_name: extra.shopName.trim(),
+          slug: slugifyShopName(extra.shopName.trim()),
+          city: extra.city || 'casablanca',
+          categories: [extra.shopCategory || 'fashion_women'],
+          whatsapp_number: extra.shopWhatsapp,
+          social_links: {},
+          verified: false,
+          is_suspended: false,
+        });
+
+        if (!sellerErr) {
+          window.localStorage.removeItem(PENDING_ROLE_KEY);
+          window.localStorage.removeItem(PENDING_SELLER_DRAFT_KEY);
+        }
+      }
+
+      await loadAccountData(userId);
     }
+
     return { error: null, needsEmailConfirmation };
   };
 
@@ -170,6 +253,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     if (!supabase) return;
     window.localStorage.removeItem(PENDING_ROLE_KEY);
+    window.localStorage.removeItem(PENDING_SELLER_DRAFT_KEY);
     await supabase.auth.signOut();
   };
 
@@ -182,6 +266,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         seller,
         loading,
         pendingSellerOnboarding,
+        pendingSellerDraft,
         clearPendingSellerOnboarding,
         signInWithEmail,
         signUpWithEmail,
