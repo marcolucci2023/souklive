@@ -264,6 +264,9 @@ export const fr = {
     imageCompressionFailed: 'Échec de compression de l’image dans le navigateur.',
     genericError: 'Une erreur est survenue. Veuillez réessayer.',
     authError: 'Échec d’authentification. Vérifiez vos identifiants.',
+    emailRateLimit: 'Limite d’envoi d’e-mails atteinte sur le plan gratuit Supabase (2 e-mails/heure). Désactivez « Confirm email » dans Supabase ou attendez avant de réessayer.',
+    emailNotConfirmed: 'Adresse e-mail non confirmée. Cliquez sur le lien reçu par e-mail (ou confirmez ce compte dans Supabase → Authentication → Users).',
+    providerNotEnabled: 'La connexion Google n’est pas encore activée dans Supabase (Authentication → Providers → Google).',
   },
 } as const;
 
