@@ -7,6 +7,7 @@ import {
   ExternalLink,
   MapPin,
   MessageCircle,
+  RefreshCw,
   Tag,
   Trash2,
 } from 'lucide-react';
@@ -24,7 +25,7 @@ import { formatCasablancaDateTime } from '../utils/date';
 import { PlatformIcon } from './PlatformIcon';
 
 export function PendingModerationSection() {
-  const { isAdmin, requireAdminSession } = useAuth();
+  const { isAdmin, session, requireAdminSession } = useAuth();
   const { service, revision, notifyChange } = useDataService();
   const { lang, t } = useLanguage();
 
@@ -37,6 +38,7 @@ export function PendingModerationSection() {
   const loadPending = useCallback(async () => {
     if (!isAdmin) return;
     setLoading(true);
+    setErrorMsg(null);
     const [localItems, supabaseResult] = await Promise.all([
       service.getPendingLiveProposals(),
       isSupabaseConfigured
@@ -51,7 +53,7 @@ export function PendingModerationSection() {
     const merged = [...supabaseResult.items, ...localItems];
     setItems(merged);
     setLoading(false);
-  }, [isAdmin, service]);
+  }, [isAdmin, session?.access_token, service]);
 
   useEffect(() => {
     void loadPending();
@@ -125,6 +127,19 @@ export function PendingModerationSection() {
           </div>
           <p className="text-xs sm:text-sm text-ink-muted">{t.admin.moderationSubtitle}</p>
         </div>
+
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => void loadPending()}
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 text-xs sm:text-sm font-medium text-ink bg-surface border border-border-hairline hover:bg-surface-muted disabled:opacity-60 rounded-md transition-colors whitespace-nowrap"
+        >
+          <RefreshCw
+            className={`w-4 h-4 shrink-0 ${loading ? 'animate-spin' : ''}`}
+            aria-hidden="true"
+          />
+          <span>{t.admin.refreshBtn}</span>
+        </button>
       </div>
 
       {errorMsg && (
@@ -157,8 +172,13 @@ export function PendingModerationSection() {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="bg-surface border border-border-hairline rounded-xl p-8 text-center">
-          <p className="text-sm text-ink-muted">{t.admin.moderationEmpty}</p>
+        <div className="bg-surface border border-border-hairline rounded-xl p-8 text-center space-y-2">
+          <p className="text-sm font-medium text-ink-muted">{t.admin.moderationEmpty}</p>
+          {isSupabaseConfigured && !errorMsg && (
+            <p className="text-xs text-ink-muted/80 max-w-xl mx-auto">
+              {t.admin.moderationRlsHint}
+            </p>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
