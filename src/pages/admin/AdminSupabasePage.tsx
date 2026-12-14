@@ -1,19 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { AlertCircle, CheckCircle2, Lock, LogOut, Plus } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { AlertCircle, CheckCircle2, Plus } from 'lucide-react';
 import { CATEGORIES, CITIES, PLATFORMS } from '../../config';
-import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 
 export function AdminSupabasePage() {
   const { t } = useLanguage();
+  const { session, requireAdminSession } = useAuth();
 
-  const [session, setSession] = useState<Session | null>(null);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [authLoading, setAuthLoading] = useState(false);
-
-  // Formulaire Live rapide (Supabase)
   const [boutique, setBoutique] = useState('');
   const [city, setCity] = useState<string>('Casablanca');
   const [category, setCategory] = useState<string>('Mode & Caftans');
@@ -28,61 +23,18 @@ export function AdminSupabasePage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!supabase) return;
-
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-    });
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, []);
-
-  const handleLogin = async (e: FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setSuccessMsg(null);
-
-    if (!supabase) {
-      setErrorMsg(t.admin.supabaseMissingEnv);
-      return;
-    }
-
-    setAuthLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-    setAuthLoading(false);
-
-    if (error) {
-      setErrorMsg(error.message);
-    }
-  };
-
-  const handleLogout = async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut();
-    setSession(null);
-    setErrorMsg(null);
-    setSuccessMsg(null);
-  };
+  if (!session) {
+    return null;
+  }
 
   const handleAddLive = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    if (!supabase) {
-      setErrorMsg(t.admin.supabaseMissingEnv);
+    const activeSession = await requireAdminSession();
+    if (!activeSession || !supabase) {
+      setErrorMsg(t.admin.authRequiredError);
       return;
     }
 
@@ -117,102 +69,14 @@ export function AdminSupabasePage() {
     setStartTime('');
   };
 
-  if (!session) {
-    return (
-      <div className="max-w-md mx-auto py-8">
-        <div className="bg-surface border border-border-hairline rounded-xl p-6 sm:p-8 space-y-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-ink-muted">
-              <Lock className="w-4 h-4 text-live-red shrink-0" aria-hidden="true" />
-              <span>Supabase Auth</span>
-            </div>
-            <h1 className="text-2xl font-bold text-ink">{t.admin.supabaseLoginTitle}</h1>
-            <p className="text-sm text-ink-muted">{t.admin.supabaseLoginSubtitle}</p>
-          </div>
-
-          {!isSupabaseConfigured && (
-            <div
-              role="status"
-              className="flex items-start gap-2.5 p-3.5 rounded-md bg-accent-amber-soft border border-accent-amber/25 text-xs sm:text-sm text-ink"
-            >
-              <AlertCircle className="w-4 h-4 text-accent-amber shrink-0 mt-0.5" aria-hidden="true" />
-              <p>{t.admin.supabaseMissingEnv}</p>
-            </div>
-          )}
-
-          {errorMsg && (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 p-3.5 rounded-md bg-live-red-soft border border-live-red/30 text-sm text-live-red"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-              <p>{errorMsg}</p>
-            </div>
-          )}
-
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label htmlFor="supabase-email" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                {t.admin.supabaseEmail}
-              </label>
-              <input
-                id="supabase-email"
-                type="email"
-                dir="ltr"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@souklive.ma"
-                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="supabase-password" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                {t.admin.supabasePassword}
-              </label>
-              <input
-                id="supabase-password"
-                type="password"
-                dir="ltr"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={authLoading}
-              className="w-full min-h-[44px] px-4 py-2.5 text-sm font-semibold text-white bg-live-red hover:bg-live-red-hover disabled:opacity-60 rounded-md transition-colors"
-            >
-              {t.admin.supabaseSignIn}
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div className="bg-surface border border-border-hairline rounded-xl p-6 sm:p-8 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border-hairline">
-          <div className="space-y-1">
-            <h1 className="text-2xl font-bold text-ink">{t.admin.supabaseAddLiveTitle}</h1>
-            <p className="text-xs text-ink-muted" dir="ltr">
-              {session.user.email}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 text-sm font-medium text-ink bg-surface-elevated border border-border-hairline rounded-md hover:bg-surface-muted transition-colors"
-          >
-            <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{t.admin.supabaseSignOut}</span>
-          </button>
+        <div className="space-y-1 pb-4 border-b border-border-hairline">
+          <h1 className="text-2xl font-bold text-ink">{t.admin.supabaseAddLiveTitle}</h1>
+          <p className="text-xs text-ink-muted" dir="ltr">
+            {session.user.email}
+          </p>
         </div>
 
         {errorMsg && (
