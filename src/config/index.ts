@@ -24,6 +24,7 @@ export const CITIES: readonly City[] = [
   'Fès',
   'Tanger',
   'Agadir',
+  'Autre',
 ] as const;
 
 export const PLATFORMS: readonly Platform[] = ['tiktok', 'instagram', 'facebook', 'youtube'] as const;
