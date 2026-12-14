@@ -19,7 +19,8 @@ export type City =
   | 'Marrakech'
   | 'Fès'
   | 'Tanger'
-  | 'Agadir';
+  | 'Agadir'
+  | 'Autre';
 
 export type DateFilter = 'all' | 'today' | 'tomorrow' | 'week';
 
@@ -74,6 +75,7 @@ export interface LiveEvent {
   interestCount: number;
   visual?: ArtworkTheme;
   featured: boolean;
+  isVerified?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -98,6 +100,7 @@ export interface LiveFilters {
   platform?: Platform | 'all';
   dateFilter?: DateFilter;
   includeInactiveShops?: boolean;
+  includeUnverified?: boolean;
 }
 
 export interface DashboardStats {
@@ -105,6 +108,52 @@ export interface DashboardStats {
   livesTodayCount: number;
   upcomingLivesCount: number;
   cancelledLivesCount: number;
+  pendingLivesCount: number;
+}
+
+export interface LiveProposalInput {
+  boutiqueName: string;
+  city: City;
+  category: Category;
+  platform: Platform;
+  liveUrl: string;
+  whatsappNumber: string;
+  startsAt: string;
+  titleFr: string;
+  cndpConfirmed: boolean;
+}
+
+export interface PendingLiveItem {
+  id: string;
+  source: 'supabase' | 'local';
+  boutiqueName: string;
+  city: string;
+  category: string;
+  platform: Platform;
+  liveUrl: string;
+  whatsappNumber: string;
+  startsAt: string;
+  titleFr: string;
+  titleAr?: string;
+  clicksCount: number;
+  createdAt: string;
+}
+
+export interface SupabaseLiveRow {
+  id: string;
+  boutique_name: string | null;
+  city: string | null;
+  category: string | null;
+  title_fr: string | null;
+  title_ar: string | null;
+  platform: string | null;
+  live_url: string | null;
+  whatsapp_number: string | null;
+  start_time: string | null;
+  is_live: boolean | null;
+  is_verified: boolean | null;
+  clicks_count: number | null;
+  created_at?: string | null;
 }
 
 export type ShopInput = Omit<Shop, 'id' | 'slug' | 'createdAt' | 'updatedAt'> & {
