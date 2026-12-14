@@ -3,6 +3,8 @@ import type {
   LiveEvent,
   LiveEventInput,
   LiveFilters,
+  LiveProposalInput,
+  PendingLiveItem,
   Product,
   ProductInput,
   Shop,
@@ -27,6 +29,12 @@ export interface DataService {
   updateLive(id: string, input: Partial<LiveEventInput>): Promise<LiveEvent>;
   deleteLive(id: string): Promise<void>;
   incrementInterest(liveId: string): Promise<number>;
+
+  // Merchant proposals & moderation
+  submitLiveProposal(input: LiveProposalInput): Promise<LiveEvent>;
+  getPendingLiveProposals(): Promise<PendingLiveItem[]>;
+  approveLiveProposal(liveId: string): Promise<void>;
+  rejectLiveProposal(liveId: string): Promise<void>;
 
   // Products
   getProductsByLiveId(liveId: string): Promise<Product[]>;
