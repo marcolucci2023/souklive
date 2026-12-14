@@ -148,6 +148,7 @@ export const TRANSLATIONS = {
       Fès: 'Fès',
       Tanger: 'Tanger',
       Agadir: 'Agadir',
+      Autre: 'Autre',
     } satisfies Record<City, string>,
     platforms: {
       tiktok: 'TikTok',
@@ -289,6 +290,48 @@ export const TRANSLATIONS = {
       authRequiredError: 'Session administrateur requise pour effectuer cette action.',
       quickCreateLive: 'Nouveau live',
       cardEditTitle: 'Modifier ce live',
+      statPendingLives: 'Lives en attente',
+      moderationTitle: 'Lives en attente de validation',
+      moderationSubtitle: 'Propositions soumises par les commerçants (is_verified = false).',
+      moderationEmpty: 'Aucune proposition en attente de validation.',
+      approveBtn: 'Approuver',
+      rejectBtn: 'Supprimer / Rejeter',
+      approvedFeedback: 'Live approuvé ! Il est désormais visible sur le site public.',
+      rejectedFeedback: 'Proposition supprimée définitivement.',
+      pendingBadge: 'En attente',
+      tabPendingModeration: 'Lives en attente de validation',
+      tabDirectPublish: 'Ajouter un Live',
+    },
+    proposeLive: {
+      headerCta: 'Proposer mon Live',
+      modalTitle: 'Proposer un Live Shopping',
+      modalSubtitle:
+        'Renseignez votre prochain direct. Il sera publié sur SOUKLIVE après validation par notre équipe.',
+      boutiqueLabel: 'Nom de la boutique / Enseigne',
+      boutiquePlaceholder: 'ex: Maison Dar Zellige',
+      cityLabel: 'Ville',
+      categoryLabel: 'Catégorie',
+      platformLabel: 'Plateforme',
+      liveUrlLabel: 'Lien du live ou du profil',
+      liveUrlPlaceholder: 'https://www.tiktok.com/@maboutique/live',
+      whatsappLabel: 'Numéro WhatsApp commercial (format international)',
+      whatsappPlaceholder: '2126XXXXXXXX',
+      startsAtLabel: 'Date et heure de début du live',
+      titleLabel: 'Titre ou promo du live',
+      titlePlaceholder: 'ex: -50% déstockage collection été',
+      cndpLabel:
+        'Je confirme que ces informations et ce numéro sont destinés à un usage commercial public.',
+      submitCta: 'Soumettre mon Live',
+      submittingCta: 'Envoi en cours…',
+      successMessage:
+        'Merci ! Votre live est en cours de validation par l’équipe SoukLive et sera publié sous peu.',
+      requiredError:
+        'Veuillez renseigner le nom de la boutique, un lien valide, la date et le titre du live.',
+      whatsappError:
+        'Veuillez saisir un numéro WhatsApp commercial valide (ex: 2126XXXXXXXX).',
+      cndpError:
+        'Vous devez cocher la confirmation d’usage commercial public (CNDP) avant d’envoyer.',
+      closeModal: 'Fermer',
     },
   },
   ar: {
@@ -428,6 +471,7 @@ export const TRANSLATIONS = {
       Fès: 'فاس',
       Tanger: 'طنجة',
       Agadir: 'أكادير',
+      Autre: 'أخرى',
     } satisfies Record<City, string>,
     platforms: {
       tiktok: 'تيك توك',
@@ -567,6 +611,48 @@ export const TRANSLATIONS = {
       authRequiredError: 'يلزم تسجيل دخول المدير لتنفيذ هذا الإجراء.',
       quickCreateLive: 'بث جديد',
       cardEditTitle: 'تعديل هذا البث',
+      statPendingLives: 'بثوث قيد المراجعة',
+      moderationTitle: 'بثوث في انتظار الموافقة',
+      moderationSubtitle: 'المقترحات المرسلة من طرف المتاجر (غير منشورة بعد).',
+      moderationEmpty: 'لا توجد أي مقترحات في انتظار الموافقة حالياً.',
+      approveBtn: 'موافقة ونشر',
+      rejectBtn: 'حذف / رفض',
+      approvedFeedback: 'تمت الموافقة على البث! أصبح مرئياً الآن للعموم.',
+      rejectedFeedback: 'تم حذف المقترح نهائياً.',
+      pendingBadge: 'قيد المراجعة',
+      tabPendingModeration: 'بثوث قيد المراجعة',
+      tabDirectPublish: 'إضافة بث مباشر',
+    },
+    proposeLive: {
+      headerCta: 'اقترح بثك المباشر',
+      modalTitle: 'اقترح بث تسوق مباشر',
+      modalSubtitle:
+        'أدخل معلومات بثك القادم. سيتم نشره على SOUKLIVE فور مراجعته من طرف فريقنا.',
+      boutiqueLabel: 'اسم المتجر / العلامة',
+      boutiquePlaceholder: 'مثال: دار الزليج',
+      cityLabel: 'المدينة',
+      categoryLabel: 'الفئة',
+      platformLabel: 'المنصة',
+      liveUrlLabel: 'رابط البث أو الحساب',
+      liveUrlPlaceholder: 'https://www.tiktok.com/@shop/live',
+      whatsappLabel: 'رقم واتساب التجاري (بالصيغة الدولية)',
+      whatsappPlaceholder: '2126XXXXXXXX',
+      startsAtLabel: 'تاريخ وساعة بداية البث',
+      titleLabel: 'عنوان أو عرض البث',
+      titlePlaceholder: 'مثال: تخفيض -50% نهاية الموسم',
+      cndpLabel:
+        'أؤكد أن هذه المعلومات وهذا الرقم مخصصان للاستخدام التجاري العام.',
+      submitCta: 'إرسال المقترح',
+      submittingCta: 'جاري الإرسال…',
+      successMessage:
+        'شكراً لك! بثك قيد المراجعة من طرف فريق SoukLive وسيتم نشره قريباً.',
+      requiredError:
+        'يرجى إدخال اسم المتجر ورابط صحيح وتاريخ البث وعنوان العرض.',
+      whatsappError:
+        'يرجى إدخال رقم واتساب تجاري صحيح (مثال: 2126XXXXXXXX).',
+      cndpError:
+        'يجب تأكيد الموافقة على الاستخدام التجاري العام (CNDP) قبل الإرسال.',
+      closeModal: 'إغلاق',
     },
   },
 } as const;
