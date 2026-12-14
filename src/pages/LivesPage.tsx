@@ -5,6 +5,7 @@ import { CATEGORIES, CITIES, PLATFORMS } from '../config';
 import { useDataService } from '../context/DataContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { Category, City, DateFilter, LiveEvent, Platform, Shop, StatusTab } from '../types';
+import { loadVerifiedPublicFeed } from '../utils/publicFeed';
 import { LiveCard } from '../components/LiveCard';
 
 export function LivesPage() {
@@ -30,20 +31,17 @@ export function LivesPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    Promise.all([
-      service.getLives({
-        query,
-        statusTab,
-        category,
-        city,
-        platform,
-        dateFilter,
-      }),
-      service.getShops(),
-    ]).then(([fetchedLives, fetchedShops]) => {
+    loadVerifiedPublicFeed(service, {
+      query,
+      statusTab,
+      category,
+      city,
+      platform,
+      dateFilter,
+    }).then(({ filteredLives, shopsMap: nextShops }) => {
       if (!active) return;
-      setLives(fetchedLives);
-      setShopsMap(new Map(fetchedShops.map((s) => [s.id, s])));
+      setLives(filteredLives);
+      setShopsMap(nextShops);
       setLoading(false);
     });
     return () => {
