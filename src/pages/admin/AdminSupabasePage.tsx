@@ -1,13 +1,18 @@
 import { useState, type FormEvent } from 'react';
-import { AlertCircle, CheckCircle2, Plus } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Plus } from 'lucide-react';
 import { CATEGORIES, CITIES, PLATFORMS } from '../../config';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
+import { useDataService } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { PendingModerationSection } from '../../components/PendingModerationSection';
 
 export function AdminSupabasePage() {
   const { t } = useLanguage();
   const { session, requireAdminSession } = useAuth();
+  const { notifyChange } = useDataService();
+
+  const [activeTab, setActiveTab] = useState<'pending' | 'create'>('pending');
 
   const [boutique, setBoutique] = useState('');
   const [city, setCity] = useState<string>('Casablanca');
@@ -51,6 +56,8 @@ export function AdminSupabasePage() {
         whatsapp_number: whatsapp.trim(),
         start_time: startTime,
         is_live: true,
+        is_verified: true,
+        clicks_count: 0,
       },
     ]);
     setSubmitting(false);
@@ -67,39 +74,79 @@ export function AdminSupabasePage() {
     setLiveUrl('');
     setWhatsapp('');
     setStartTime('');
+    notifyChange();
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      <div className="bg-surface border border-border-hairline rounded-xl p-6 sm:p-8 space-y-6">
-        <div className="space-y-1 pb-4 border-b border-border-hairline">
-          <h1 className="text-2xl font-bold text-ink">{t.admin.supabaseAddLiveTitle}</h1>
-          <p className="text-xs text-ink-muted" dir="ltr">
-            {session.user.email}
-          </p>
-        </div>
+    <div className="max-w-4xl mx-auto space-y-6">
+      <div
+        role="tablist"
+        aria-label={t.admin.navSupabase}
+        className="flex flex-wrap items-center gap-2 border-b border-border-hairline pb-4"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'pending'}
+          onClick={() => setActiveTab('pending')}
+          className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-md text-sm font-semibold border transition-colors ${
+            activeTab === 'pending'
+              ? 'bg-ink text-canvas border-ink'
+              : 'bg-surface text-ink-muted border-border-hairline hover:text-ink'
+          }`}
+        >
+          <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{t.admin.tabPendingModeration}</span>
+        </button>
 
-        {errorMsg && (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 p-3.5 rounded-md bg-live-red-soft border border-live-red/30 text-sm text-live-red"
-          >
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <p>{errorMsg}</p>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'create'}
+          onClick={() => setActiveTab('create')}
+          className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-md text-sm font-semibold border transition-colors ${
+            activeTab === 'create'
+              ? 'bg-ink text-canvas border-ink'
+              : 'bg-surface text-ink-muted border-border-hairline hover:text-ink'
+          }`}
+        >
+          <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{t.admin.tabDirectPublish}</span>
+        </button>
+      </div>
+
+      {activeTab === 'pending' ? (
+        <PendingModerationSection />
+      ) : (
+        <div className="max-w-2xl bg-surface border border-border-hairline rounded-xl p-6 sm:p-8 space-y-6">
+          <div className="space-y-1 pb-4 border-b border-border-hairline">
+            <h1 className="text-2xl font-bold text-ink">{t.admin.supabaseAddLiveTitle}</h1>
+            <p className="text-xs text-ink-muted" dir="ltr">
+              {session.user.email}
+            </p>
           </div>
-        )}
 
-        {successMsg && (
-          <div
-            role="status"
-            className="flex items-start gap-2.5 p-3.5 rounded-md bg-whatsapp-soft border border-whatsapp/25 text-sm text-whatsapp"
-          >
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <p>{successMsg}</p>
-          </div>
-        )}
+          {errorMsg && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 p-3.5 rounded-md bg-live-red-soft border border-live-red/30 text-sm text-live-red"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <p>{errorMsg}</p>
+            </div>
+          )}
 
-        <form onSubmit={handleAddLive} className="space-y-4">
+          {successMsg && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 p-3.5 rounded-md bg-whatsapp-soft border border-whatsapp/25 text-sm text-whatsapp"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <p>{successMsg}</p>
+            </div>
+          )}
+
+          <form onSubmit={handleAddLive} className="space-y-4">
           <div>
             <label htmlFor="quick-boutique" className="block text-xs font-semibold text-ink-muted mb-1.5">
               {t.admin.shopName} *
@@ -258,7 +305,8 @@ export function AdminSupabasePage() {
             <span>{t.admin.supabasePublishLive}</span>
           </button>
         </form>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
