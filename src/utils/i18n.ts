@@ -301,6 +301,9 @@ export const TRANSLATIONS = {
       pendingBadge: 'En attente',
       tabPendingModeration: 'Lives en attente de validation',
       tabDirectPublish: 'Ajouter un Live',
+      refreshBtn: 'Rafraîchir',
+      moderationRlsHint:
+        'Si des lives avec is_verified = false existent dans Supabase sans apparaître ici, vérifiez que vos politiques RLS SELECT / UPDATE / DELETE sur la table lives autorisent le rôle authenticated.',
     },
     proposeLive: {
       headerCta: 'Proposer mon Live',
@@ -622,6 +625,9 @@ export const TRANSLATIONS = {
       pendingBadge: 'قيد المراجعة',
       tabPendingModeration: 'بثوث قيد المراجعة',
       tabDirectPublish: 'إضافة بث مباشر',
+      refreshBtn: 'تحديث',
+      moderationRlsHint:
+        'إذا كانت هناك بثوث غير موثقة في Supabase ولا تظهر هنا، تأكد من السماح للمستخدمين المسجلين (authenticated) بالقراءة والتعديل والحذف في سياسات RLS لجدول lives.',
     },
     proposeLive: {
       headerCta: 'اقترح بثك المباشر',
