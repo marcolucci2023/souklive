@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
 import { MessageCircle } from 'lucide-react';
 import { APP_CONFIG } from '../config';
+import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { Logo } from './Logo';
 
 export function Footer() {
   const { t } = useLanguage();
+  const { isAdmin } = useAuth();
 
   return (
     <footer className="border-t border-border-hairline bg-surface mt-16">
@@ -33,12 +35,14 @@ export function Footer() {
           >
             {t.footer.privacyLink}
           </Link>
-          <Link
-            to="/admin"
-            className="min-h-[44px] inline-flex items-center hover:text-ink transition-colors whitespace-nowrap"
-          >
-            {t.footer.adminLink}
-          </Link>
+          {isAdmin && (
+            <Link
+              to="/admin"
+              className="min-h-[44px] inline-flex items-center hover:text-ink transition-colors whitespace-nowrap"
+            >
+              {t.nav.admin}
+            </Link>
+          )}
         </nav>
       </div>
     </footer>
