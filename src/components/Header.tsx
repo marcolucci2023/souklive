@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Globe, Menu, MessageCircle, X } from 'lucide-react';
+import { Globe, LogOut, Menu, MessageCircle, X } from 'lucide-react';
 import { APP_CONFIG } from '../config';
+import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { Logo } from './Logo';
 
 export function Header() {
   const { t, toggleLang } = useLanguage();
+  const { isAdmin, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -38,9 +40,11 @@ export function Header() {
           <NavLink to="/confidentialite" className={navLinkClass}>
             {t.nav.privacy}
           </NavLink>
-          <NavLink to="/admin" className={navLinkClass}>
-            {t.nav.admin}
-          </NavLink>
+          {isAdmin && (
+            <NavLink to="/admin" className={navLinkClass}>
+              {t.nav.admin}
+            </NavLink>
+          )}
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -53,6 +57,17 @@ export function Header() {
             <Globe className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
             <span>{t.nav.langSwitch}</span>
           </button>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="hidden sm:inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 text-xs sm:text-sm font-medium text-ink bg-surface-elevated border border-border-hairline rounded-md hover:bg-surface-muted transition-colors whitespace-nowrap shrink-0"
+            >
+              <LogOut className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
+              <span>{t.admin.supabaseSignOut}</span>
+            </button>
+          )}
 
           {Boolean(APP_CONFIG.whatsappChannelUrl) && (
             <a
@@ -122,17 +137,32 @@ export function Header() {
           >
             {t.nav.privacy}
           </NavLink>
-          <NavLink
-            to="/admin"
-            onClick={() => setMobileOpen(false)}
-            className={({ isActive }) =>
-              `min-h-[44px] px-3 flex items-center rounded-md text-sm font-medium ${
-                isActive ? 'bg-surface-muted text-ink' : 'text-ink-muted hover:text-ink hover:bg-surface-muted/60'
-              }`
-            }
-          >
-            {t.nav.admin}
-          </NavLink>
+          {isAdmin && (
+            <>
+              <NavLink
+                to="/admin"
+                onClick={() => setMobileOpen(false)}
+                className={({ isActive }) =>
+                  `min-h-[44px] px-3 flex items-center rounded-md text-sm font-medium ${
+                    isActive ? 'bg-surface-muted text-ink' : 'text-ink-muted hover:text-ink hover:bg-surface-muted/60'
+                  }`
+                }
+              >
+                {t.nav.admin}
+              </NavLink>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  void signOut();
+                }}
+                className="min-h-[44px] px-3 flex items-center gap-2 rounded-md text-sm font-medium text-live-red hover:bg-live-red-soft text-start"
+              >
+                <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t.admin.supabaseSignOut}</span>
+              </button>
+            </>
+          )}
         </nav>
       )}
     </header>
