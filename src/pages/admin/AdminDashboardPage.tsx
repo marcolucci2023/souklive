@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Calendar, Radio, Store, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Calendar, Clock, Radio, Store, XCircle } from 'lucide-react';
 import { useDataService } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { fetchPendingSupabaseLives, isSupabaseConfigured } from '../../lib/supabase';
 import type { DashboardStats } from '../../types';
+import { PendingModerationSection } from '../../components/PendingModerationSection';
 
 export function AdminDashboardPage() {
   const { service, revision } = useDataService();
@@ -13,14 +15,24 @@ export function AdminDashboardPage() {
     livesTodayCount: 0,
     upcomingLivesCount: 0,
     cancelledLivesCount: 0,
+    pendingLivesCount: 0,
   });
 
   const ArrowIcon = dir === 'rtl' ? ArrowLeft : ArrowRight;
 
   useEffect(() => {
     let active = true;
-    service.getDashboardStats().then((data) => {
-      if (active) setStats(data);
+    Promise.all([
+      service.getDashboardStats(),
+      isSupabaseConfigured
+        ? fetchPendingSupabaseLives()
+        : Promise.resolve({ items: [], error: null }),
+    ]).then(([data, supabasePending]) => {
+      if (!active) return;
+      setStats({
+        ...data,
+        pendingLivesCount: data.pendingLivesCount + supabasePending.items.length,
+      });
     });
     return () => {
       active = false;
@@ -28,6 +40,12 @@ export function AdminDashboardPage() {
   }, [service, revision]);
 
   const cards = [
+    {
+      label: t.admin.statPendingLives,
+      value: stats.pendingLivesCount,
+      icon: Clock,
+      tone: 'text-accent-amber bg-accent-amber-soft',
+    },
     {
       label: t.admin.statActiveShops,
       value: stats.activeShopsCount,
@@ -50,7 +68,7 @@ export function AdminDashboardPage() {
       label: t.admin.statCancelledLives,
       value: stats.cancelledLivesCount,
       icon: XCircle,
-      tone: 'text-accent-amber bg-accent-amber-soft',
+      tone: 'text-ink-muted bg-surface-elevated',
     },
   ];
 
@@ -61,7 +79,7 @@ export function AdminDashboardPage() {
         <p className="text-sm text-ink-muted">{t.admin.dashboardSubtitle}</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {cards.map((card) => {
           const Icon = card.icon;
           return (
@@ -79,6 +97,10 @@ export function AdminDashboardPage() {
             </div>
           );
         })}
+      </div>
+
+      <div className="pt-4 border-t border-border-hairline">
+        <PendingModerationSection />
       </div>
 
       <section className="space-y-4 pt-4 border-t border-border-hairline">
