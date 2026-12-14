@@ -1,0 +1,748 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  ARTWORK_THEMES,
+  CATEGORIES,
+  CITIES,
+  LIVE_STATUSES,
+  PLATFORMS,
+} from '../../config';
+import { useDataService } from '../../context/DataContext';
+import { useLanguage } from '../../context/LanguageContext';
+import type {
+  ArtworkTheme,
+  Category,
+  City,
+  LiveEvent,
+  LiveEventInput,
+  LiveStatus,
+  Platform,
+  ProductInput,
+  Shop,
+} from '../../types';
+import {
+  formatCasablancaDateTime,
+  fromCasablancaDateTimeInput,
+  toCasablancaDateTimeInput,
+} from '../../utils/date';
+import { getLocalizedText } from '../../utils/i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { LivePreviewModal } from '../../components/LivePreviewModal';
+
+function createEmptyLiveForm(defaultShopId: string): LiveEventInput {
+  return {
+    shopId: defaultShopId,
+    titleFr: '',
+    titleAr: '',
+    descriptionFr: '',
+    descriptionAr: '',
+    category: 'Mode & Caftans',
+    city: 'Casablanca',
+    platform: 'tiktok',
+    liveUrl: 'https://www.tiktok.com/',
+    startsAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+    durationMinutes: 60,
+    status: 'scheduled',
+    interestCount: 0,
+    visual: 'caftan-atelier',
+    featured: false,
+  };
+}
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function AdminLivesPage() {
+  const { service, revision, notifyChange } = useDataService();
+  const { lang, t } = useLanguage();
+
+  const [lives, setLives] = useState<LiveEvent[]>([]);
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
+
+  const [form, setForm] = useState<LiveEventInput>(() => createEmptyLiveForm(''));
+  const [dateTimeInput, setDateTimeInput] = useState(() =>
+    toCasablancaDateTimeInput(new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString())
+  );
+  const [products, setProducts] = useState<ProductInput[]>([]);
+
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<LiveEvent | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      service.getLives({ includeInactiveShops: true }),
+      service.getShops({ includeInactive: true }),
+    ]).then(([fetchedLives, fetchedShops]) => {
+      if (!active) return;
+      setLives(fetchedLives);
+      setShops(fetchedShops);
+    });
+    return () => {
+      active = false;
+    };
+  }, [service, revision]);
+
+  const shopsMap = new Map(shops.map((s) => [s.id, s]));
+
+  const startCreate = () => {
+    const firstShop = shops[0];
+    const empty = createEmptyLiveForm(firstShop?.id ?? '');
+    if (firstShop) {
+      empty.city = firstShop.city;
+      empty.category = firstShop.primaryCategory;
+      empty.visual = firstShop.visual;
+    }
+    setEditingId(null);
+    setForm(empty);
+    setDateTimeInput(toCasablancaDateTimeInput(empty.startsAt));
+    setProducts([]);
+    setErrorMsg(null);
+    setFeedback(null);
+    setShowForm(true);
+  };
+
+  const startEdit = async (live: LiveEvent) => {
+    const liveProducts = await service.getProductsByLiveId(live.id);
+    setEditingId(live.id);
+    setForm({
+      shopId: live.shopId,
+      titleFr: live.titleFr,
+      titleAr: live.titleAr,
+      descriptionFr: live.descriptionFr,
+      descriptionAr: live.descriptionAr,
+      category: live.category,
+      city: live.city,
+      platform: live.platform,
+      liveUrl: live.liveUrl,
+      startsAt: live.startsAt,
+      durationMinutes: live.durationMinutes,
+      status: live.status,
+      interestCount: live.interestCount,
+      visual: live.visual ?? 'caftan-atelier',
+      featured: live.featured,
+    });
+    setDateTimeInput(toCasablancaDateTimeInput(live.startsAt));
+    setProducts(
+      liveProducts.map((p) => ({
+        id: p.id,
+        liveId: p.liveId,
+        nameFr: p.nameFr,
+        nameAr: p.nameAr,
+        descriptionFr: p.descriptionFr ?? '',
+        descriptionAr: p.descriptionAr ?? '',
+        priceMad: p.priceMad,
+        visual: p.visual,
+        displayOrder: p.displayOrder,
+      }))
+    );
+    setErrorMsg(null);
+    setFeedback(null);
+    setShowForm(true);
+  };
+
+  const handleAddProduct = () => {
+    setProducts((prev) => [
+      ...prev,
+      {
+        liveId: editingId ?? '',
+        nameFr: '',
+        nameAr: '',
+        descriptionFr: '',
+        descriptionAr: '',
+        priceMad: undefined,
+        visual: form.visual,
+        displayOrder: prev.length + 1,
+      },
+    ]);
+  };
+
+  const handleUpdateProduct = (index: number, patch: Partial<ProductInput>) => {
+    setProducts((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item))
+    );
+  };
+
+  const handleRemoveProduct = (index: number) => {
+    setProducts((prev) =>
+      prev
+        .filter((_, idx) => idx !== index)
+        .map((item, idx) => ({ ...item, displayOrder: idx + 1 }))
+    );
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setFeedback(null);
+
+    if (
+      !form.shopId ||
+      !form.titleFr.trim() ||
+      !isValidHttpUrl(form.liveUrl.trim()) ||
+      !dateTimeInput
+    ) {
+      setErrorMsg(t.admin.liveRequiredError);
+      return;
+    }
+
+    const startsAtIso = fromCasablancaDateTimeInput(dateTimeInput);
+    const payload: LiveEventInput = {
+      ...form,
+      titleFr: form.titleFr.trim(),
+      titleAr: form.titleAr.trim(),
+      descriptionFr: form.descriptionFr.trim(),
+      descriptionAr: form.descriptionAr.trim(),
+      liveUrl: form.liveUrl.trim(),
+      startsAt: startsAtIso,
+      durationMinutes: Math.max(15, Number(form.durationMinutes) || 45),
+    };
+
+    const validProducts = products
+      .filter((p) => p.nameFr.trim().length > 0)
+      .map((p, idx) => ({
+        ...p,
+        nameFr: p.nameFr.trim(),
+        nameAr: p.nameAr.trim(),
+        descriptionFr: p.descriptionFr?.trim() || undefined,
+        descriptionAr: p.descriptionAr?.trim() || undefined,
+        priceMad:
+          p.priceMad !== undefined && !Number.isNaN(Number(p.priceMad)) && Number(p.priceMad) > 0
+            ? Number(p.priceMad)
+            : undefined,
+        displayOrder: idx + 1,
+      }));
+
+    let savedLive: LiveEvent;
+    if (editingId) {
+      savedLive = await service.updateLive(editingId, payload);
+    } else {
+      savedLive = await service.createLive(payload);
+    }
+
+    await service.replaceProductsForLive(
+      savedLive.id,
+      validProducts.map((p) => ({ ...p, liveId: savedLive.id }))
+    );
+
+    notifyChange();
+    setShowForm(false);
+    setEditingId(null);
+    setFeedback(t.admin.savedFeedback);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    await service.deleteLive(deleteTarget.id);
+    setDeleteTarget(null);
+    notifyChange();
+  };
+
+  const previewLiveData: LiveEventInput = {
+    ...form,
+    startsAt: dateTimeInput ? fromCasablancaDateTimeInput(dateTimeInput) : form.startsAt,
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold text-ink">{t.admin.livesTitle}</h1>
+        {!showForm && (
+          <button
+            type="button"
+            onClick={startCreate}
+            className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 text-sm font-semibold text-canvas bg-ink hover:bg-ink/90 rounded-md transition-colors whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t.admin.newLive}</span>
+          </button>
+        )}
+      </div>
+
+      {feedback && (
+        <div
+          role="status"
+          className="p-3.5 rounded-md bg-whatsapp-soft border border-whatsapp/25 text-sm font-medium text-whatsapp"
+        >
+          {feedback}
+        </div>
+      )}
+
+      {showForm && (
+        <form
+          onSubmit={handleSubmit}
+          className="bg-surface border border-border-hairline rounded-xl p-6 space-y-6"
+          noValidate
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border-hairline">
+            <h2 className="text-xl font-semibold text-ink">
+              {editingId ? t.admin.editLive : t.admin.newLive}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowPreview(true)}
+              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-sm font-medium text-ink bg-surface-elevated border border-border-hairline rounded-md hover:bg-surface-muted transition-colors whitespace-nowrap"
+            >
+              <Eye className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t.admin.previewPublic}</span>
+            </button>
+          </div>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-md bg-live-red-soft border border-live-red/30 text-sm font-medium text-live-red"
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="live-shop" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.liveShop} *
+              </label>
+              <select
+                id="live-shop"
+                value={form.shopId}
+                onChange={(e) => {
+                  const chosen = shopsMap.get(e.target.value);
+                  setForm({
+                    ...form,
+                    shopId: e.target.value,
+                    city: chosen?.city ?? form.city,
+                    category: chosen?.primaryCategory ?? form.category,
+                  });
+                }}
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              >
+                {shops.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="live-status" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.liveStatus}
+              </label>
+              <select
+                id="live-status"
+                value={form.status}
+                onChange={(e) => setForm({ ...form, status: e.target.value as LiveStatus })}
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              >
+                {LIVE_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {t.status[st]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="live-title-fr" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.liveTitleFr} *
+              </label>
+              <input
+                id="live-title-fr"
+                type="text"
+                required
+                value={form.titleFr}
+                onChange={(e) => setForm({ ...form, titleFr: e.target.value })}
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="live-title-ar" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.liveTitleAr}
+              </label>
+              <input
+                id="live-title-ar"
+                type="text"
+                dir="rtl"
+                value={form.titleAr}
+                onChange={(e) => setForm({ ...form, titleAr: e.target.value })}
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="live-desc-fr" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.liveDescFr}
+              </label>
+              <textarea
+                id="live-desc-fr"
+                rows={3}
+                value={form.descriptionFr}
+                onChange={(e) => setForm({ ...form, descriptionFr: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="live-desc-ar" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.liveDescAr}
+              </label>
+              <textarea
+                id="live-desc-ar"
+                rows={3}
+                dir="rtl"
+                value={form.descriptionAr}
+                onChange={(e) => setForm({ ...form, descriptionAr: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="live-category" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.liveCategory}
+              </label>
+              <select
+                id="live-category"
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value as Category })}
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {t.categories[c]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="live-city" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.liveCity}
+              </label>
+              <select
+                id="live-city"
+                value={form.city}
+                onChange={(e) => setForm({ ...form, city: e.target.value as City })}
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              >
+                {CITIES.map((c) => (
+                  <option key={c} value={c}>
+                    {t.cities[c]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="live-platform" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.livePlatform}
+              </label>
+              <select
+                id="live-platform"
+                value={form.platform}
+                onChange={(e) => setForm({ ...form, platform: e.target.value as Platform })}
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              >
+                {PLATFORMS.map((p) => (
+                  <option key={p} value={p}>
+                    {t.platforms[p]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="live-url" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.liveUrl} *
+              </label>
+              <input
+                id="live-url"
+                type="url"
+                dir="ltr"
+                required
+                value={form.liveUrl}
+                onChange={(e) => setForm({ ...form, liveUrl: e.target.value })}
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="live-starts-at" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.liveStartsAt} *
+              </label>
+              <input
+                id="live-starts-at"
+                type="datetime-local"
+                dir="ltr"
+                required
+                value={dateTimeInput}
+                onChange={(e) => setDateTimeInput(e.target.value)}
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="live-duration" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.liveDuration}
+              </label>
+              <input
+                id="live-duration"
+                type="number"
+                min={15}
+                max={300}
+                value={form.durationMinutes}
+                onChange={(e) =>
+                  setForm({ ...form, durationMinutes: Number(e.target.value) || 45 })
+                }
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="live-visual" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.liveVisual}
+              </label>
+              <select
+                id="live-visual"
+                value={form.visual ?? 'caftan-atelier'}
+                onChange={(e) => setForm({ ...form, visual: e.target.value as ArtworkTheme })}
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              >
+                {ARTWORK_THEMES.map((theme) => (
+                  <option key={theme} value={theme}>
+                    {theme}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-end">
+              <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-ink">
+                <input
+                  type="checkbox"
+                  checked={form.featured}
+                  onChange={(e) => setForm({ ...form, featured: e.target.checked })}
+                  className="w-4 h-4 accent-whatsapp"
+                />
+                <span>{t.admin.liveFeatured}</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="pt-6 border-t border-border-hairline space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-base font-semibold text-ink">
+                {t.admin.liveProductsSection}
+              </h3>
+              <button
+                type="button"
+                onClick={handleAddProduct}
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 text-sm font-medium text-ink bg-surface-elevated border border-border-hairline rounded-md hover:bg-surface-muted transition-colors"
+              >
+                <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t.admin.addProduct}</span>
+              </button>
+            </div>
+
+            {products.map((product, index) => (
+              <div
+                key={product.id ?? `new-${index}`}
+                className="p-4 rounded-md bg-canvas border border-border-hairline space-y-3"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-ink-muted mb-1">
+                      {t.admin.productNameFr}
+                    </label>
+                    <input
+                      type="text"
+                      value={product.nameFr}
+                      onChange={(e) => handleUpdateProduct(index, { nameFr: e.target.value })}
+                      className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-ink-muted mb-1">
+                      {t.admin.productNameAr}
+                    </label>
+                    <input
+                      type="text"
+                      dir="rtl"
+                      value={product.nameAr}
+                      onChange={(e) => handleUpdateProduct(index, { nameAr: e.target.value })}
+                      className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-ink-muted mb-1">
+                      {t.admin.productPriceMad}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={product.priceMad ?? ''}
+                      onChange={(e) =>
+                        handleUpdateProduct(index, {
+                          priceMad: e.target.value === '' ? undefined : Number(e.target.value),
+                        })
+                      }
+                      className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-ink-muted mb-1">
+                      {t.admin.productDescFr}
+                    </label>
+                    <input
+                      type="text"
+                      value={product.descriptionFr ?? ''}
+                      onChange={(e) =>
+                        handleUpdateProduct(index, { descriptionFr: e.target.value })
+                      }
+                      className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-ink-muted mb-1">
+                      {t.admin.productDescAr}
+                    </label>
+                    <input
+                      type="text"
+                      dir="rtl"
+                      value={product.descriptionAr ?? ''}
+                      onChange={(e) =>
+                        handleUpdateProduct(index, { descriptionAr: e.target.value })
+                      }
+                      className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveProduct(index)}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 text-xs font-medium text-live-red hover:bg-live-red-soft rounded-md transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t.admin.removeProduct}</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-border-hairline">
+            <button
+              type="button"
+              onClick={() => {
+                setShowForm(false);
+                setErrorMsg(null);
+              }}
+              className="min-h-[44px] px-4 py-2 text-sm font-medium text-ink bg-surface-elevated border border-border-hairline rounded-md hover:bg-surface-muted transition-colors"
+            >
+              {t.admin.cancel}
+            </button>
+            <button
+              type="submit"
+              className="min-h-[44px] px-5 py-2 text-sm font-semibold text-canvas bg-ink hover:bg-ink/90 rounded-md transition-colors"
+            >
+              {t.admin.save}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Lives Table */}
+      <div className="bg-surface border border-border-hairline rounded-xl overflow-x-auto">
+        <table className="w-full text-start border-collapse">
+          <thead>
+            <tr className="border-b border-border-hairline text-xs font-semibold text-ink-muted bg-surface-elevated">
+              <th className="py-3.5 px-4 text-start">{t.admin.liveTitleFr}</th>
+              <th className="py-3.5 px-4 text-start">{t.admin.liveShop}</th>
+              <th className="py-3.5 px-4 text-start">{t.programme.dateLabel}</th>
+              <th className="py-3.5 px-4 text-start">{t.admin.statusCol}</th>
+              <th className="py-3.5 px-4 text-end">{t.admin.actionsCol}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border-hairline text-sm">
+            {lives.map((live) => {
+              const shop = shopsMap.get(live.shopId);
+              const title = getLocalizedText(live.titleFr, live.titleAr, lang);
+              return (
+                <tr key={live.id} className="hover:bg-surface-elevated/50">
+                  <td className="py-3.5 px-4">
+                    <div className="font-medium text-ink">{title}</div>
+                    <div className="text-xs text-ink-muted">
+                      {t.platforms[live.platform]} · {t.cities[live.city]} ·{' '}
+                      {t.categories[live.category]}
+                    </div>
+                  </td>
+                  <td className="py-3.5 px-4 text-ink-muted">{shop?.name ?? '—'}</td>
+                  <td className="py-3.5 px-4 text-ink-muted tabular-nums whitespace-nowrap">
+                    {formatCasablancaDateTime(live.startsAt, lang)}
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <StatusBadge status={live.status} startsAt={live.startsAt} />
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(live)}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-medium text-ink bg-canvas border border-border-hairline rounded-md hover:bg-surface-muted transition-colors whitespace-nowrap"
+                      >
+                        <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{t.admin.edit}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(live)}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-medium text-live-red bg-live-red-soft border border-live-red/25 rounded-md hover:bg-live-red/20 transition-colors whitespace-nowrap"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{t.admin.delete}</span>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <LivePreviewModal
+        open={showPreview}
+        onClose={() => setShowPreview(false)}
+        liveData={previewLiveData}
+        shop={shopsMap.get(form.shopId)}
+        products={products}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={t.admin.confirmDeleteLiveTitle}
+        body={t.admin.confirmDeleteLiveBody}
+        confirmLabel={t.admin.confirmAction}
+        cancelLabel={t.admin.cancel}
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
+  );
+}
