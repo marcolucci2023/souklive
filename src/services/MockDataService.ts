@@ -1,8 +1,11 @@
 import type {
+  ArtworkTheme,
   DashboardStats,
   LiveEvent,
   LiveEventInput,
   LiveFilters,
+  LiveProposalInput,
+  PendingLiveItem,
   Product,
   ProductInput,
   Shop,
@@ -12,6 +15,7 @@ import type { DataService } from './DataService';
 import { INITIAL_LIVES, INITIAL_PRODUCTS, INITIAL_SHOPS } from '../data/mockData';
 import { isLiveInDateFilter, isTodayInCasablanca } from '../utils/date';
 import { slugify } from '../utils/slug';
+import { cleanWhatsAppNumber } from '../utils/whatsapp';
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -107,10 +111,14 @@ export class MockDataService implements DataService {
 
   async getLives(filters?: LiveFilters): Promise<LiveEvent[]> {
     const includeInactiveShops = filters?.includeInactiveShops ?? false;
+    const includeUnverified = filters?.includeUnverified ?? false;
     const activeShopIds = new Set(this.shops.filter((s) => s.isActive).map((s) => s.id));
     const shopNameMap = new Map(this.shops.map((s) => [s.id, s.name.toLowerCase()]));
 
     let result = this.lives.filter((live) => {
+      if (!includeUnverified && live.isVerified === false) {
+        return false;
+      }
       if (!includeInactiveShops && !activeShopIds.has(live.shopId)) {
         return false;
       }
@@ -240,6 +248,125 @@ export class MockDataService implements DataService {
     return target.interestCount;
   }
 
+  async submitLiveProposal(input: LiveProposalInput): Promise<LiveEvent> {
+    const now = new Date().toISOString();
+    const cleanedName = input.boutiqueName.trim();
+    const existingShop = this.shops.find(
+      (s) => s.name.trim().toLowerCase() === cleanedName.toLowerCase()
+    );
+
+    const visualMap: Record<LiveProposalInput['category'], ArtworkTheme> = {
+      'Mode & Caftans': 'caftan-atelier',
+      'Beauté & Cosmétiques': 'rose-skincare',
+      'Maison & Déco': 'home-ceramics',
+      Électronique: 'tech-studio',
+      'Fripe/Vintage': 'vintage-archive',
+    };
+    const visual = visualMap[input.category] ?? 'caftan-atelier';
+
+    let shopId: string;
+    if (existingShop) {
+      shopId = existingShop.id;
+    } else {
+      const shopSlug = this.generateUniqueSlug(
+        cleanedName,
+        this.shops.map((s) => s.slug)
+      );
+      const newShop: Shop = {
+        id: `shop-prop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: cleanedName,
+        slug: shopSlug,
+        descriptionFr: `${cleanedName} — ${input.category} (${input.city})`,
+        descriptionAr: `${cleanedName} — ${input.city}`,
+        city: input.city,
+        primaryCategory: input.category,
+        whatsappNumber: cleanWhatsAppNumber(input.whatsappNumber),
+        visual,
+        isVerified: false,
+        writtenAuthorizationConfirmed: input.cndpConfirmed,
+        isActive: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      this.shops.push(newShop);
+      shopId = newShop.id;
+    }
+
+    const liveSlug = this.generateUniqueSlug(
+      input.titleFr,
+      this.lives.map((l) => l.slug)
+    );
+    const live: LiveEvent = {
+      id: `live-prop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      shopId,
+      slug: liveSlug,
+      titleFr: input.titleFr.trim(),
+      titleAr: input.titleFr.trim(),
+      descriptionFr: '',
+      descriptionAr: '',
+      category: input.category,
+      city: input.city,
+      platform: input.platform,
+      liveUrl: input.liveUrl.trim(),
+      startsAt: input.startsAt,
+      durationMinutes: 60,
+      status: 'scheduled',
+      interestCount: 0,
+      visual,
+      featured: false,
+      isVerified: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.lives.push(live);
+    return clone(live);
+  }
+
+  async getPendingLiveProposals(): Promise<PendingLiveItem[]> {
+    const shopMap = new Map(this.shops.map((s) => [s.id, s]));
+    return this.lives
+      .filter((live) => live.isVerified === false)
+      .map((live) => {
+        const shop = shopMap.get(live.shopId);
+        return {
+          id: live.id,
+          source: 'local' as const,
+          boutiqueName: shop?.name ?? 'Boutique',
+          city: live.city,
+          category: live.category,
+          platform: live.platform,
+          liveUrl: live.liveUrl,
+          whatsappNumber: shop?.whatsappNumber ?? '',
+          startsAt: live.startsAt,
+          titleFr: live.titleFr,
+          titleAr: live.titleAr,
+          clicksCount: live.interestCount,
+          createdAt: live.createdAt,
+        };
+      })
+      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  }
+
+  async approveLiveProposal(liveId: string): Promise<void> {
+    const live = this.lives.find((l) => l.id === liveId);
+    if (!live) return;
+    live.isVerified = true;
+    live.updatedAt = new Date().toISOString();
+
+    const shop = this.shops.find((s) => s.id === live.shopId);
+    if (shop) {
+      shop.writtenAuthorizationConfirmed = true;
+      shop.isActive = true;
+      shop.isVerified = true;
+      shop.updatedAt = new Date().toISOString();
+    }
+  }
+
+  async rejectLiveProposal(liveId: string): Promise<void> {
+    await this.deleteLive(liveId);
+  }
+
   async getProductsByLiveId(liveId: string): Promise<Product[]> {
     const list = this.products
       .filter((p) => p.liveId === liveId)
@@ -287,17 +414,20 @@ export class MockDataService implements DataService {
 
   async getDashboardStats(): Promise<DashboardStats> {
     const activeShopsCount = this.shops.filter((s) => s.isActive).length;
-    const livesTodayCount = this.lives.filter(
+    const verifiedLives = this.lives.filter((l) => l.isVerified !== false);
+    const livesTodayCount = verifiedLives.filter(
       (l) => l.status !== 'cancelled' && isTodayInCasablanca(l.startsAt)
     ).length;
-    const upcomingLivesCount = this.lives.filter((l) => l.status === 'scheduled').length;
-    const cancelledLivesCount = this.lives.filter((l) => l.status === 'cancelled').length;
+    const upcomingLivesCount = verifiedLives.filter((l) => l.status === 'scheduled').length;
+    const cancelledLivesCount = verifiedLives.filter((l) => l.status === 'cancelled').length;
+    const pendingLivesCount = this.lives.filter((l) => l.isVerified === false).length;
 
     return {
       activeShopsCount,
       livesTodayCount,
       upcomingLivesCount,
       cancelledLivesCount,
+      pendingLivesCount,
     };
   }
 }
