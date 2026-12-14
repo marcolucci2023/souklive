@@ -7,6 +7,7 @@ import {
   LIVE_STATUSES,
   PLATFORMS,
 } from '../../config';
+import { useAuth } from '../../context/AuthContext';
 import { useDataService } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import type {
@@ -29,6 +30,7 @@ import { getLocalizedText } from '../../utils/i18n';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LivePreviewModal } from '../../components/LivePreviewModal';
+import { PendingModerationSection } from '../../components/PendingModerationSection';
 
 function createEmptyLiveForm(defaultShopId: string): LiveEventInput {
   return {
@@ -61,6 +63,7 @@ function isValidHttpUrl(value: string): boolean {
 
 export function AdminLivesPage() {
   const { service, revision, notifyChange } = useDataService();
+  const { requireAdminSession } = useAuth();
   const { lang, t } = useLanguage();
 
   const [lives, setLives] = useState<LiveEvent[]>([]);
@@ -187,6 +190,12 @@ export function AdminLivesPage() {
     setErrorMsg(null);
     setFeedback(null);
 
+    const activeSession = await requireAdminSession();
+    if (!activeSession) {
+      setErrorMsg(t.admin.authRequiredError);
+      return;
+    }
+
     if (
       !form.shopId ||
       !form.titleFr.trim() ||
@@ -244,6 +253,12 @@ export function AdminLivesPage() {
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
+    const activeSession = await requireAdminSession();
+    if (!activeSession) {
+      setDeleteTarget(null);
+      setErrorMsg(t.admin.authRequiredError);
+      return;
+    }
     await service.deleteLive(deleteTarget.id);
     setDeleteTarget(null);
     notifyChange();
@@ -278,6 +293,8 @@ export function AdminLivesPage() {
           {feedback}
         </div>
       )}
+
+      <PendingModerationSection />
 
       {showForm && (
         <form
