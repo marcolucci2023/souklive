@@ -286,6 +286,9 @@ export const TRANSLATIONS = {
       supabaseAddLiveTitle: 'Ajouter un Live',
       supabasePublishLive: 'Publier le Live',
       supabaseLiveSuccess: 'Live ajouté avec succès dans Supabase !',
+      authRequiredError: 'Session administrateur requise pour effectuer cette action.',
+      quickCreateLive: 'Nouveau live',
+      cardEditTitle: 'Modifier ce live',
     },
   },
   ar: {
@@ -561,6 +564,9 @@ export const TRANSLATIONS = {
       supabaseAddLiveTitle: 'إضافة بث مباشر',
       supabasePublishLive: 'نشر البث المباشر',
       supabaseLiveSuccess: 'تمت إضافة البث بنجاح في Supabase!',
+      authRequiredError: 'يلزم تسجيل دخول المدير لتنفيذ هذا الإجراء.',
+      quickCreateLive: 'بث جديد',
+      cardEditTitle: 'تعديل هذا البث',
     },
   },
 } as const;
