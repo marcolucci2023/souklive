@@ -107,13 +107,14 @@ export function mapSupabaseRowToLiveAndShop(row: SupabaseLiveRow): {
   live: LiveEvent;
   shop: Shop;
 } {
+  const rowId = String(row.id);
   const category = normalizeCategory(row.category);
   const city = normalizeCity(row.city);
   const platform = normalizePlatform(row.platform);
   const startsAt = row.start_time || new Date().toISOString();
   const createdAt = row.created_at || startsAt;
   const shopName = row.boutique_name?.trim() || 'Boutique SoukLive';
-  const shopId = `sb-shop-${row.id}`;
+  const shopId = `sb-shop-${rowId}`;
   const titleFr = row.title_fr?.trim() || shopName;
   const titleAr = row.title_ar?.trim() || titleFr;
   const visual = categoryDefaultVisual(category);
@@ -121,7 +122,7 @@ export function mapSupabaseRowToLiveAndShop(row: SupabaseLiveRow): {
   const shop: Shop = {
     id: shopId,
     name: shopName,
-    slug: slugify(`${shopName}-${row.id.slice(0, 6)}`),
+    slug: slugify(`${shopName}-${rowId.slice(0, 6)}`),
     descriptionFr: `${shopName} — ${category} (${city})`,
     descriptionAr: `${shopName} — ${city}`,
     city,
@@ -136,9 +137,9 @@ export function mapSupabaseRowToLiveAndShop(row: SupabaseLiveRow): {
   };
 
   const live: LiveEvent = {
-    id: row.id,
+    id: rowId,
     shopId,
-    slug: slugify(`${titleFr}-${row.id.slice(0, 6)}`),
+    slug: slugify(`${titleFr}-${rowId.slice(0, 6)}`),
     titleFr,
     titleAr,
     descriptionFr: '',
@@ -150,7 +151,7 @@ export function mapSupabaseRowToLiveAndShop(row: SupabaseLiveRow): {
     startsAt,
     durationMinutes: 60,
     status: inferLiveStatus(startsAt, row.is_live),
-    interestCount: row.clicks_count ?? 0,
+    interestCount: Number(row.clicks_count ?? 0),
     visual,
     featured: false,
     isVerified: Boolean(row.is_verified),
@@ -222,7 +223,7 @@ export async function submitSupabaseLiveProposal(
 }
 
 /**
- * Lecture modération admin : récupère uniquement les propositions non vérifiées (is_verified = false).
+ * Lecture modération admin : récupère uniquement les propositions non vérifiées (is_verified = false ou NULL).
  */
 export async function fetchPendingSupabaseLives(): Promise<{
   items: PendingLiveItem[];
@@ -232,28 +233,30 @@ export async function fetchPendingSupabaseLives(): Promise<{
   const { data, error } = await supabase
     .from('lives')
     .select('*')
-    .eq('is_verified', false)
-    .order('start_time', { ascending: true });
+    .or('is_verified.eq.false,is_verified.is.null');
 
   if (error) {
     return { items: [], error: error.message };
   }
 
-  const items: PendingLiveItem[] = ((data ?? []) as SupabaseLiveRow[]).map((row) => ({
-    id: row.id,
-    source: 'supabase',
-    boutiqueName: row.boutique_name?.trim() || '—',
-    city: row.city?.trim() || 'Autre',
-    category: row.category?.trim() || 'Mode & Caftans',
-    platform: normalizePlatform(row.platform),
-    liveUrl: row.live_url?.trim() || '',
-    whatsappNumber: row.whatsapp_number?.trim() || '',
-    startsAt: row.start_time || new Date().toISOString(),
-    titleFr: row.title_fr?.trim() || '',
-    titleAr: row.title_ar?.trim() || undefined,
-    clicksCount: row.clicks_count ?? 0,
-    createdAt: row.created_at || row.start_time || new Date().toISOString(),
-  }));
+  const items: PendingLiveItem[] = ((data ?? []) as SupabaseLiveRow[])
+    .filter((row) => row.is_verified !== true)
+    .map((row) => ({
+      id: String(row.id),
+      source: 'supabase' as const,
+      boutiqueName: row.boutique_name?.trim() || '—',
+      city: row.city?.trim() || 'Autre',
+      category: row.category?.trim() || 'Mode & Caftans',
+      platform: normalizePlatform(row.platform),
+      liveUrl: row.live_url?.trim() || '',
+      whatsappNumber: row.whatsapp_number?.trim() || '',
+      startsAt: row.start_time || new Date().toISOString(),
+      titleFr: row.title_fr?.trim() || row.boutique_name?.trim() || '—',
+      titleAr: row.title_ar?.trim() || undefined,
+      clicksCount: Number(row.clicks_count ?? 0),
+      createdAt: row.created_at || row.start_time || new Date().toISOString(),
+    }))
+    .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
 
   return { items, error: null };
 }
