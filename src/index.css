@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: #090B0E;
-  --color-surface: #11141B;
-  --color-surface-elevated: #171B24;
-  --color-surface-muted: #1D222D;
-  --color-ink: #F4F5F7;
-  --color-ink-muted: #9BA3B0;
-  --color-border-hairline: #232834;
+  --color-canvas: #0B1324;
+  --color-surface: #111C33;
+  --color-surface-elevated: #172542;
+  --color-surface-muted: #1E2F52;
+  --color-ink: #F8FAFC;
+  --color-ink-muted: #A3B4CC;
+  --color-border-hairline: #253759;
 
   --color-live-red: #EF4444;
   --color-live-red-hover: #DC2626;
