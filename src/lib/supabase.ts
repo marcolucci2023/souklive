@@ -25,7 +25,7 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {
         persistSession: false,
-        autoRefreshToken: false,
+        autoRefreshToken: true,
       },
     })
   : null;
@@ -188,6 +188,97 @@ export async function fetchVerifiedSupabaseLives(): Promise<{
     shops.push(mapped.shop);
   }
   return { lives, shops };
+}
+
+export interface SupabaseBoutiqueSummary {
+  shop: Shop;
+  liveIds: string[];
+  verifiedLivesCount: number;
+  pendingLivesCount: number;
+}
+
+/**
+ * Agrège les boutiques réelles depuis la table Supabase `lives` (aucune donnée de démo).
+ */
+export async function fetchSupabaseBoutiques(): Promise<{
+  boutiques: SupabaseBoutiqueSummary[];
+  error: string | null;
+}> {
+  if (!supabase) return { boutiques: [], error: null };
+  const { data, error } = await supabase
+    .from('lives')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return { boutiques: [], error: error.message };
+  }
+
+  const grouped = new Map<string, SupabaseBoutiqueSummary>();
+  for (const row of (data ?? []) as SupabaseLiveRow[]) {
+    const mapped = mapSupabaseRowToLiveAndShop(row);
+    const key = mapped.shop.name.trim().toLowerCase();
+    const existing = grouped.get(key);
+    const isVerified = Boolean(row.is_verified);
+
+    if (!existing) {
+      grouped.set(key, {
+        shop: {
+          ...mapped.shop,
+          isVerified,
+          writtenAuthorizationConfirmed: isVerified,
+          isActive: isVerified,
+        },
+        liveIds: [mapped.live.id],
+        verifiedLivesCount: isVerified ? 1 : 0,
+        pendingLivesCount: isVerified ? 0 : 1,
+      });
+    } else {
+      existing.liveIds.push(mapped.live.id);
+      if (isVerified) {
+        existing.verifiedLivesCount += 1;
+        existing.shop.isVerified = true;
+        existing.shop.writtenAuthorizationConfirmed = true;
+        existing.shop.isActive = true;
+      } else {
+        existing.pendingLivesCount += 1;
+      }
+      if (!existing.shop.whatsappNumber && mapped.shop.whatsappNumber) {
+        existing.shop.whatsappNumber = mapped.shop.whatsappNumber;
+      }
+    }
+  }
+
+  const boutiques = Array.from(grouped.values()).sort((a, b) =>
+    a.shop.name.localeCompare(b.shop.name, 'fr')
+  );
+
+  return { boutiques, error: null };
+}
+
+export async function fetchSupabaseShopBySlug(slug: string): Promise<{
+  shop: Shop | null;
+  lives: LiveEvent[];
+}> {
+  const sbFeed = await fetchVerifiedSupabaseLives();
+  const matchedShop =
+    sbFeed.shops.find((s) => s.slug === slug) ??
+    sbFeed.shops.find((s) => slugify(s.name) === slug) ??
+    null;
+
+  if (!matchedShop) {
+    return { shop: null, lives: [] };
+  }
+
+  const normalizedName = matchedShop.name.trim().toLowerCase();
+  const matchingShopIds = new Set(
+    sbFeed.shops
+      .filter((s) => s.name.trim().toLowerCase() === normalizedName)
+      .map((s) => s.id)
+  );
+
+  const lives = sbFeed.lives.filter((l) => matchingShopIds.has(l.shopId));
+  return { shop: matchedShop, lives };
 }
 
 /**
@@ -355,6 +446,59 @@ export async function deleteSupabaseLive(id: string): Promise<{ error: string | 
     .from('lives')
     .delete()
     .eq('id', id)
+    .select('id');
+  if (error) {
+    return { error: error.message };
+  }
+  if (!data || data.length === 0) {
+    return {
+      error:
+        'Suppression refusée ou introuvable dans Supabase (vérifiez la politique RLS DELETE pour authenticated sur la table lives).',
+    };
+  }
+  return { error: null };
+}
+
+export async function updateSupabaseLivesByIds(
+  ids: string[],
+  fields: {
+    boutique_name?: string;
+    city?: string;
+    category?: string;
+    whatsapp_number?: string;
+    is_verified?: boolean;
+  }
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'SUPABASE_NOT_CONFIGURED' };
+  if (ids.length === 0) return { error: null };
+
+  const { data, error } = await supabase
+    .from('lives')
+    .update(fields)
+    .in('id', ids)
+    .select('id');
+  if (error) {
+    return { error: error.message };
+  }
+  if (!data || data.length === 0) {
+    return {
+      error:
+        'Modification non appliquée dans Supabase (vérifiez la politique RLS UPDATE pour authenticated sur la table lives).',
+    };
+  }
+  return { error: null };
+}
+
+export async function deleteSupabaseLivesByIds(
+  ids: string[]
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'SUPABASE_NOT_CONFIGURED' };
+  if (ids.length === 0) return { error: null };
+
+  const { data, error } = await supabase
+    .from('lives')
+    .delete()
+    .in('id', ids)
     .select('id');
   if (error) {
     return { error: error.message };
