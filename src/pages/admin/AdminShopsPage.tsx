@@ -1,10 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { BadgeCheck, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ARTWORK_THEMES, CATEGORIES, CITIES } from '../../config';
+import { useAuth } from '../../context/AuthContext';
 import { useDataService } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
+import {
+  deleteSupabaseLivesByIds,
+  fetchSupabaseBoutiques,
+  isSupabaseConfigured,
+  updateSupabaseLivesByIds,
+  type SupabaseBoutiqueSummary,
+} from '../../lib/supabase';
 import type { ArtworkTheme, Category, City, Shop, ShopInput } from '../../types';
-import { isValidWhatsAppNumber } from '../../utils/whatsapp';
+import { cleanWhatsAppNumber, isValidWhatsAppNumber } from '../../utils/whatsapp';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 
 const EMPTY_SHOP_FORM: ShopInput = {
@@ -26,9 +35,14 @@ const EMPTY_SHOP_FORM: ShopInput = {
 
 export function AdminShopsPage() {
   const { service, revision, notifyChange } = useDataService();
+  const { requireAdminSession } = useAuth();
   const { t } = useLanguage();
 
   const [shops, setShops] = useState<Shop[]>([]);
+  const [sbMetaByShopId, setSbMetaByShopId] = useState<Map<string, SupabaseBoutiqueSummary>>(
+    () => new Map()
+  );
+  const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<ShopInput>(EMPTY_SHOP_FORM);
@@ -38,9 +52,31 @@ export function AdminShopsPage() {
 
   useEffect(() => {
     let active = true;
-    service.getShops({ includeInactive: true }).then((list) => {
-      if (active) setShops(list);
-    });
+    setLoading(true);
+
+    if (isSupabaseConfigured) {
+      fetchSupabaseBoutiques().then(({ boutiques, error }) => {
+        if (!active) return;
+        if (error) {
+          setErrorMsg(error);
+        }
+        const metaMap = new Map<string, SupabaseBoutiqueSummary>();
+        const list = boutiques.map((item) => {
+          metaMap.set(item.shop.id, item);
+          return item.shop;
+        });
+        setSbMetaByShopId(metaMap);
+        setShops(list);
+        setLoading(false);
+      });
+    } else {
+      service.getShops({ includeInactive: true }).then((list) => {
+        if (!active) return;
+        setShops(list);
+        setLoading(false);
+      });
+    }
+
     return () => {
       active = false;
     };
@@ -82,13 +118,44 @@ export function AdminShopsPage() {
     setErrorMsg(null);
     setFeedback(null);
 
-    if (!form.name.trim() || !form.descriptionFr.trim()) {
+    const activeSession = await requireAdminSession();
+    if (!activeSession) {
+      setErrorMsg(t.admin.authRequiredError);
+      return;
+    }
+
+    if (!form.name.trim() || (!isSupabaseConfigured && !form.descriptionFr.trim())) {
       setErrorMsg(t.admin.shopRequiredError);
       return;
     }
 
-    if (!isValidWhatsAppNumber(form.whatsappNumber)) {
+    if (form.whatsappNumber.trim() && !isValidWhatsAppNumber(form.whatsappNumber)) {
       setErrorMsg(t.admin.shopWhatsappError);
+      return;
+    }
+
+    if (isSupabaseConfigured) {
+      if (!editingId) return;
+      const meta = sbMetaByShopId.get(editingId);
+      if (!meta) return;
+
+      const { error } = await updateSupabaseLivesByIds(meta.liveIds, {
+        boutique_name: form.name.trim(),
+        city: form.city,
+        category: form.primaryCategory,
+        whatsapp_number: cleanWhatsAppNumber(form.whatsappNumber),
+        is_verified: form.isVerified,
+      });
+
+      if (error) {
+        setErrorMsg(error);
+        return;
+      }
+
+      notifyChange();
+      setShowForm(false);
+      setEditingId(null);
+      setFeedback(t.admin.savedFeedback);
       return;
     }
 
@@ -126,8 +193,32 @@ export function AdminShopsPage() {
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
-    await service.deleteShop(deleteTarget.id);
+    setErrorMsg(null);
+    setFeedback(null);
+
+    const activeSession = await requireAdminSession();
+    if (!activeSession) {
+      setDeleteTarget(null);
+      setErrorMsg(t.admin.authRequiredError);
+      return;
+    }
+
+    if (isSupabaseConfigured) {
+      const meta = sbMetaByShopId.get(deleteTarget.id);
+      const ids = meta?.liveIds ?? [];
+      const { error } = await deleteSupabaseLivesByIds(ids);
+      if (error) {
+        setDeleteTarget(null);
+        setErrorMsg(error);
+        return;
+      }
+      setShops((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+    } else {
+      await service.deleteShop(deleteTarget.id);
+    }
+
     setDeleteTarget(null);
+    setFeedback(t.admin.rejectedFeedback);
     notifyChange();
   };
 
@@ -135,16 +226,25 @@ export function AdminShopsPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-bold text-ink">{t.admin.shopsTitle}</h1>
-        {!showForm && (
-          <button
-            type="button"
-            onClick={startCreate}
-            className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 text-sm font-semibold text-canvas bg-ink hover:bg-ink/90 rounded-md transition-colors whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{t.admin.newShop}</span>
-          </button>
-        )}
+        {!showForm &&
+          (isSupabaseConfigured ? (
+            <Link
+              to="/admin/lives"
+              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 text-sm font-semibold text-canvas bg-ink hover:bg-ink/90 rounded-md transition-colors whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t.admin.addShopViaLive}</span>
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={startCreate}
+              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 text-sm font-semibold text-canvas bg-ink hover:bg-ink/90 rounded-md transition-colors whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t.admin.newShop}</span>
+            </button>
+          ))}
       </div>
 
       {feedback && (
@@ -153,6 +253,15 @@ export function AdminShopsPage() {
           className="p-3.5 rounded-md bg-whatsapp-soft border border-whatsapp/25 text-sm font-medium text-whatsapp"
         >
           {feedback}
+        </div>
+      )}
+
+      {!showForm && errorMsg && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-md bg-live-red-soft border border-live-red/30 text-sm font-medium text-live-red"
+        >
+          {errorMsg}
         </div>
       )}
 
@@ -245,138 +354,146 @@ export function AdminShopsPage() {
               </select>
             </div>
 
-            <div>
-              <label htmlFor="shop-desc-fr" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                {t.admin.shopDescFr} *
-              </label>
-              <textarea
-                id="shop-desc-fr"
-                rows={3}
-                value={form.descriptionFr}
-                onChange={(e) => setForm({ ...form, descriptionFr: e.target.value })}
-                className="w-full px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-              />
-            </div>
+            {!isSupabaseConfigured && (
+              <>
+                <div>
+                  <label htmlFor="shop-desc-fr" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                    {t.admin.shopDescFr} *
+                  </label>
+                  <textarea
+                    id="shop-desc-fr"
+                    rows={3}
+                    value={form.descriptionFr}
+                    onChange={(e) => setForm({ ...form, descriptionFr: e.target.value })}
+                    className="w-full px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                  />
+                </div>
 
-            <div>
-              <label htmlFor="shop-desc-ar" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                {t.admin.shopDescAr}
-              </label>
-              <textarea
-                id="shop-desc-ar"
-                rows={3}
-                dir="rtl"
-                value={form.descriptionAr}
-                onChange={(e) => setForm({ ...form, descriptionAr: e.target.value })}
-                className="w-full px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-              />
-            </div>
+                <div>
+                  <label htmlFor="shop-desc-ar" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                    {t.admin.shopDescAr}
+                  </label>
+                  <textarea
+                    id="shop-desc-ar"
+                    rows={3}
+                    dir="rtl"
+                    value={form.descriptionAr}
+                    onChange={(e) => setForm({ ...form, descriptionAr: e.target.value })}
+                    className="w-full px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                  />
+                </div>
 
-            <div>
-              <label htmlFor="shop-tt" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                TikTok URL
-              </label>
-              <input
-                id="shop-tt"
-                type="url"
-                dir="ltr"
-                value={form.tiktokUrl ?? ''}
-                onChange={(e) => setForm({ ...form, tiktokUrl: e.target.value })}
-                placeholder="https://www.tiktok.com/@..."
-                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-              />
-            </div>
+                <div>
+                  <label htmlFor="shop-tt" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                    TikTok URL
+                  </label>
+                  <input
+                    id="shop-tt"
+                    type="url"
+                    dir="ltr"
+                    value={form.tiktokUrl ?? ''}
+                    onChange={(e) => setForm({ ...form, tiktokUrl: e.target.value })}
+                    placeholder="https://www.tiktok.com/@..."
+                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                  />
+                </div>
 
-            <div>
-              <label htmlFor="shop-ig" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                Instagram URL
-              </label>
-              <input
-                id="shop-ig"
-                type="url"
-                dir="ltr"
-                value={form.instagramUrl ?? ''}
-                onChange={(e) => setForm({ ...form, instagramUrl: e.target.value })}
-                placeholder="https://www.instagram.com/..."
-                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-              />
-            </div>
+                <div>
+                  <label htmlFor="shop-ig" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                    Instagram URL
+                  </label>
+                  <input
+                    id="shop-ig"
+                    type="url"
+                    dir="ltr"
+                    value={form.instagramUrl ?? ''}
+                    onChange={(e) => setForm({ ...form, instagramUrl: e.target.value })}
+                    placeholder="https://www.instagram.com/..."
+                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                  />
+                </div>
 
-            <div>
-              <label htmlFor="shop-fb" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                Facebook URL
-              </label>
-              <input
-                id="shop-fb"
-                type="url"
-                dir="ltr"
-                value={form.facebookUrl ?? ''}
-                onChange={(e) => setForm({ ...form, facebookUrl: e.target.value })}
-                placeholder="https://www.facebook.com/..."
-                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-              />
-            </div>
+                <div>
+                  <label htmlFor="shop-fb" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                    Facebook URL
+                  </label>
+                  <input
+                    id="shop-fb"
+                    type="url"
+                    dir="ltr"
+                    value={form.facebookUrl ?? ''}
+                    onChange={(e) => setForm({ ...form, facebookUrl: e.target.value })}
+                    placeholder="https://www.facebook.com/..."
+                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                  />
+                </div>
 
-            <div>
-              <label htmlFor="shop-yt" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                YouTube URL
-              </label>
-              <input
-                id="shop-yt"
-                type="url"
-                dir="ltr"
-                value={form.youtubeUrl ?? ''}
-                onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })}
-                placeholder="https://www.youtube.com/..."
-                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-              />
-            </div>
+                <div>
+                  <label htmlFor="shop-yt" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                    YouTube URL
+                  </label>
+                  <input
+                    id="shop-yt"
+                    type="url"
+                    dir="ltr"
+                    value={form.youtubeUrl ?? ''}
+                    onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })}
+                    placeholder="https://www.youtube.com/..."
+                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                  />
+                </div>
 
-            <div>
-              <label htmlFor="shop-visual" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                {t.admin.shopVisual}
-              </label>
-              <select
-                id="shop-visual"
-                value={form.visual ?? 'caftan-atelier'}
-                onChange={(e) => setForm({ ...form, visual: e.target.value as ArtworkTheme })}
-                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-              >
-                {ARTWORK_THEMES.map((theme) => (
-                  <option key={theme} value={theme}>
-                    {theme}
-                  </option>
-                ))}
-              </select>
-            </div>
+                <div>
+                  <label htmlFor="shop-visual" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                    {t.admin.shopVisual}
+                  </label>
+                  <select
+                    id="shop-visual"
+                    value={form.visual ?? 'caftan-atelier'}
+                    onChange={(e) => setForm({ ...form, visual: e.target.value as ArtworkTheme })}
+                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                  >
+                    {ARTWORK_THEMES.map((theme) => (
+                      <option key={theme} value={theme}>
+                        {theme}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="space-y-3 pt-4 border-t border-border-hairline">
-            <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-ink">
-              <input
-                type="checkbox"
-                checked={form.writtenAuthorizationConfirmed}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    writtenAuthorizationConfirmed: e.target.checked,
-                    isActive: e.target.checked ? form.isActive : false,
-                  })
-                }
-                className="w-4 h-4 accent-whatsapp"
-              />
-              <span>{t.admin.shopAuthorization}</span>
-            </label>
+            {!isSupabaseConfigured && (
+              <>
+                <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={form.writtenAuthorizationConfirmed}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        writtenAuthorizationConfirmed: e.target.checked,
+                        isActive: e.target.checked ? form.isActive : false,
+                      })
+                    }
+                    className="w-4 h-4 accent-whatsapp"
+                  />
+                  <span>{t.admin.shopAuthorization}</span>
+                </label>
 
-            <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-ink">
-              <input
-                type="checkbox"
-                checked={form.isActive}
-                onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                className="w-4 h-4 accent-whatsapp"
-              />
-              <span>{t.admin.shopActive}</span>
-            </label>
+                <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={form.isActive}
+                    onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                    className="w-4 h-4 accent-whatsapp"
+                  />
+                  <span>{t.admin.shopActive}</span>
+                </label>
+              </>
+            )}
 
             <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-ink">
               <input
@@ -412,73 +529,90 @@ export function AdminShopsPage() {
 
       {/* Shops List Table */}
       <div className="bg-surface border border-border-hairline rounded-xl overflow-x-auto">
-        <table className="w-full text-start border-collapse">
-          <thead>
-            <tr className="border-b border-border-hairline text-xs font-semibold text-ink-muted bg-surface-elevated">
-              <th className="py-3.5 px-4 text-start">{t.admin.shopName}</th>
-              <th className="py-3.5 px-4 text-start">{t.admin.shopCity}</th>
-              <th className="py-3.5 px-4 text-start">{t.admin.shopCategory}</th>
-              <th className="py-3.5 px-4 text-start">{t.admin.statusCol}</th>
-              <th className="py-3.5 px-4 text-end">{t.admin.actionsCol}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border-hairline text-sm">
-            {shops.map((shop) => (
-              <tr key={shop.id} className="hover:bg-surface-elevated/50">
-                <td className="py-3.5 px-4 font-medium text-ink">
-                  <div className="flex items-center gap-1.5">
-                    <span>{shop.name}</span>
-                    {shop.isVerified && (
-                      <BadgeCheck
-                        className="w-4 h-4 text-whatsapp shrink-0"
-                        aria-label={t.liveDetail.verifiedShop}
-                      />
-                    )}
-                  </div>
-                  <span className="text-xs text-ink-muted tabular-nums" dir="ltr">
-                    {shop.whatsappNumber}
-                  </span>
-                </td>
-                <td className="py-3.5 px-4 text-ink-muted">{t.cities[shop.city]}</td>
-                <td className="py-3.5 px-4 text-ink-muted">
-                  {t.categories[shop.primaryCategory]}
-                </td>
-                <td className="py-3.5 px-4">
-                  <div className="text-xs space-y-0.5">
-                    <div className={shop.isActive ? 'text-whatsapp font-semibold' : 'text-ink-muted'}>
-                      {shop.isActive ? t.admin.statusActive : t.admin.statusInactive}
-                    </div>
-                    <div className="text-ink-muted">
-                      {shop.writtenAuthorizationConfirmed
-                        ? t.admin.statusAuthorized
-                        : t.admin.statusUnauthorized}
-                    </div>
-                  </div>
-                </td>
-                <td className="py-3.5 px-4">
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => startEdit(shop)}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-medium text-ink bg-canvas border border-border-hairline rounded-md hover:bg-surface-muted transition-colors whitespace-nowrap"
-                    >
-                      <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>{t.admin.edit}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(shop)}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-medium text-live-red bg-live-red-soft border border-live-red/25 rounded-md hover:bg-live-red/20 transition-colors whitespace-nowrap"
-                    >
-                      <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>{t.admin.delete}</span>
-                    </button>
-                  </div>
-                </td>
+        {loading ? (
+          <div className="p-8 text-center text-sm text-ink-muted">...</div>
+        ) : shops.length === 0 ? (
+          <div className="p-8 text-center text-sm text-ink-muted">
+            {t.admin.supabaseShopsEmpty}
+          </div>
+        ) : (
+          <table className="w-full text-start border-collapse">
+            <thead>
+              <tr className="border-b border-border-hairline text-xs font-semibold text-ink-muted bg-surface-elevated">
+                <th className="py-3.5 px-4 text-start">{t.admin.shopName}</th>
+                <th className="py-3.5 px-4 text-start">{t.admin.shopCity}</th>
+                <th className="py-3.5 px-4 text-start">{t.admin.shopCategory}</th>
+                <th className="py-3.5 px-4 text-start">{t.admin.statusCol}</th>
+                <th className="py-3.5 px-4 text-end">{t.admin.actionsCol}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-border-hairline text-sm">
+              {shops.map((shop) => {
+                const sbMeta = sbMetaByShopId.get(shop.id);
+                return (
+                  <tr key={shop.id} className="hover:bg-surface-elevated/50">
+                    <td className="py-3.5 px-4 font-medium text-ink">
+                      <div className="flex items-center gap-1.5">
+                        <span>{shop.name}</span>
+                        {shop.isVerified && (
+                          <BadgeCheck
+                            className="w-4 h-4 text-whatsapp shrink-0"
+                            aria-label={t.liveDetail.verifiedShop}
+                          />
+                        )}
+                      </div>
+                      <span className="text-xs text-ink-muted tabular-nums" dir="ltr">
+                        {shop.whatsappNumber}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-ink-muted">{t.cities[shop.city]}</td>
+                    <td className="py-3.5 px-4 text-ink-muted">
+                      {t.categories[shop.primaryCategory]}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="text-xs space-y-0.5">
+                        <div className={shop.isActive ? 'text-whatsapp font-semibold' : 'text-ink-muted'}>
+                          {shop.isActive ? t.admin.statusActive : t.admin.statusInactive}
+                        </div>
+                        {isSupabaseConfigured && sbMeta ? (
+                          <div className="text-ink-muted tabular-nums">
+                            {t.admin.livesCountLabel}: {sbMeta.liveIds.length}
+                          </div>
+                        ) : (
+                          <div className="text-ink-muted">
+                            {shop.writtenAuthorizationConfirmed
+                              ? t.admin.statusAuthorized
+                              : t.admin.statusUnauthorized}
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(shop)}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-medium text-ink bg-canvas border border-border-hairline rounded-md hover:bg-surface-muted transition-colors whitespace-nowrap"
+                        >
+                          <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{t.admin.edit}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(shop)}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-medium text-live-red bg-live-red-soft border border-live-red/25 rounded-md hover:bg-live-red/20 transition-colors whitespace-nowrap"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{t.admin.delete}</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </div>
 
       <ConfirmDialog
@@ -487,7 +621,7 @@ export function AdminShopsPage() {
         body={t.admin.confirmDeleteShopBody}
         confirmLabel={t.admin.confirmAction}
         cancelLabel={t.admin.cancel}
-        onConfirm={handleDeleteConfirm}
+        onConfirm={() => void handleDeleteConfirm()}
         onCancel={() => setDeleteTarget(null)}
       />
     </div>
