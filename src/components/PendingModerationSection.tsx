@@ -39,19 +39,19 @@ export function PendingModerationSection() {
     if (!isAdmin) return;
     setLoading(true);
     setErrorMsg(null);
-    const [localItems, supabaseResult] = await Promise.all([
-      service.getPendingLiveProposals(),
-      isSupabaseConfigured
-        ? fetchPendingSupabaseLives()
-        : Promise.resolve({ items: [] as PendingLiveItem[], error: null }),
-    ]);
 
-    if (supabaseResult.error) {
-      setErrorMsg(supabaseResult.error);
+    if (isSupabaseConfigured) {
+      const supabaseResult = await fetchPendingSupabaseLives();
+      if (supabaseResult.error) {
+        setErrorMsg(supabaseResult.error);
+      }
+      setItems(supabaseResult.items);
+      setLoading(false);
+      return;
     }
 
-    const merged = [...supabaseResult.items, ...localItems];
-    setItems(merged);
+    const localItems = await service.getPendingLiveProposals();
+    setItems(localItems);
     setLoading(false);
   }, [isAdmin, session?.access_token, service]);
 
