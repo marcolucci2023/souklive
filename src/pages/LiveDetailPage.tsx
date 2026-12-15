@@ -25,7 +25,7 @@ import {
   buildWhatsAppUrl,
 } from '../utils/whatsapp';
 import { triggerPlatformDeepLink } from '../utils/deeplink';
-import { registerClick } from '../lib/supabase';
+import { fetchVerifiedSupabaseLives, isSupabaseConfigured, registerClick } from '../lib/supabase';
 import { downloadLiveIcs } from '../utils/ics';
 import { ArtworkPreview } from '../components/ArtworkPreview';
 import { StatusBadge } from '../components/StatusBadge';
@@ -51,9 +51,42 @@ export function LiveDetailPage() {
     }
     let active = true;
     setLoading(true);
-    service.getLiveBySlug(slug).then(async (foundLive) => {
+
+    const loadDetail = async () => {
+      if (isSupabaseConfigured) {
+        const sbFeed = await fetchVerifiedSupabaseLives();
+        if (!active) return;
+        const foundLive = sbFeed.lives.find((l) => l.slug === slug) ?? null;
+        if (!foundLive) {
+          setLive(null);
+          setShop(null);
+          setProducts([]);
+          setOtherLives([]);
+          setLoading(false);
+          return;
+        }
+        const foundShop = sbFeed.shops.find((s) => s.id === foundLive.shopId) ?? null;
+        setLive(foundLive);
+        setInterestCount(foundLive.interestCount);
+        setShop(foundShop);
+        setProducts([]);
+        setOtherLives(
+          foundShop
+            ? sbFeed.lives.filter(
+                (item) =>
+                  item.id !== foundLive.id &&
+                  (sbFeed.shops.find((s) => s.id === item.shopId)?.name.toLowerCase() ===
+                    foundShop.name.toLowerCase())
+              )
+            : []
+        );
+        setLoading(false);
+        return;
+      }
+
+      const foundLive = await service.getLiveBySlug(slug);
       if (!active) return;
-      if (!foundLive) {
+      if (!foundLive || foundLive.isVerified === false) {
         setLive(null);
         setShop(null);
         setProducts([]);
@@ -75,7 +108,9 @@ export function LiveDetailPage() {
       setProducts(foundProducts);
       setOtherLives(shopLives.filter((item) => item.id !== foundLive.id));
       setLoading(false);
-    });
+    };
+
+    void loadDetail();
     return () => {
       active = false;
     };
