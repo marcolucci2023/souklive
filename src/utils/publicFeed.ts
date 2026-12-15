@@ -1,5 +1,5 @@
 import type { DataService } from '../services/DataService';
-import { fetchVerifiedSupabaseLives } from '../lib/supabase';
+import { fetchVerifiedSupabaseLives, isSupabaseConfigured } from '../lib/supabase';
 import type { LiveEvent, LiveFilters, Shop } from '../types';
 import { isLiveInDateFilter } from './date';
 
@@ -82,28 +82,28 @@ export async function loadVerifiedPublicFeed(
   filteredLives: LiveEvent[];
   shopsMap: Map<string, Shop>;
 }> {
-  const [localLives, localShops, supabaseFeed] = await Promise.all([
+  if (isSupabaseConfigured) {
+    const supabaseFeed = await fetchVerifiedSupabaseLives();
+    const shopsMap = new Map<string, Shop>();
+    for (const s of supabaseFeed.shops) shopsMap.set(s.id, s);
+
+    const allVerifiedLives = supabaseFeed.lives.filter(
+      (l) => l.isVerified === true && l.status !== 'cancelled'
+    );
+    const filteredLives = filterVerifiedLives(allVerifiedLives, shopsMap, filters);
+    return { allVerifiedLives, filteredLives, shopsMap };
+  }
+
+  const [localLives, localShops] = await Promise.all([
     service.getLives({}),
     service.getShops(),
-    fetchVerifiedSupabaseLives(),
   ]);
 
   const shopsMap = new Map<string, Shop>();
   for (const s of localShops) shopsMap.set(s.id, s);
-  for (const s of supabaseFeed.shops) shopsMap.set(s.id, s);
 
-  const mergedMap = new Map<string, LiveEvent>();
-  for (const live of supabaseFeed.lives) {
-    if (live.isVerified === true) mergedMap.set(live.id, live);
-  }
-  for (const live of localLives) {
-    if (live.isVerified !== false && !mergedMap.has(live.id)) {
-      mergedMap.set(live.id, live);
-    }
-  }
-
-  const allVerifiedLives = Array.from(mergedMap.values()).filter(
-    (l) => l.status !== 'cancelled'
+  const allVerifiedLives = localLives.filter(
+    (l) => l.isVerified !== false && l.status !== 'cancelled'
   );
   const filteredLives = filterVerifiedLives(allVerifiedLives, shopsMap, filters);
 
