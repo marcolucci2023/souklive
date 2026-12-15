@@ -10,6 +10,13 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useDataService } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
+import {
+  createSupabaseLive,
+  deleteSupabaseLive,
+  fetchVerifiedSupabaseLives,
+  isSupabaseConfigured,
+  updateSupabaseLive,
+} from '../../lib/supabase';
 import type {
   ArtworkTheme,
   Category,
@@ -78,20 +85,31 @@ export function AdminLivesPage() {
   );
   const [products, setProducts] = useState<ProductInput[]>([]);
 
+  const [sbBoutiqueName, setSbBoutiqueName] = useState('');
+  const [sbWhatsapp, setSbWhatsapp] = useState('2126');
+
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<LiveEvent | null>(null);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      service.getLives({ includeInactiveShops: true }),
-      service.getShops({ includeInactive: true }),
-    ]).then(([fetchedLives, fetchedShops]) => {
-      if (!active) return;
-      setLives(fetchedLives);
-      setShops(fetchedShops);
-    });
+    if (isSupabaseConfigured) {
+      fetchVerifiedSupabaseLives().then((sbFeed) => {
+        if (!active) return;
+        setLives(sbFeed.lives);
+        setShops(sbFeed.shops);
+      });
+    } else {
+      Promise.all([
+        service.getLives({ includeInactiveShops: true }),
+        service.getShops({ includeInactive: true }),
+      ]).then(([fetchedLives, fetchedShops]) => {
+        if (!active) return;
+        setLives(fetchedLives);
+        setShops(fetchedShops);
+      });
+    }
     return () => {
       active = false;
     };
@@ -109,6 +127,8 @@ export function AdminLivesPage() {
     }
     setEditingId(null);
     setForm(empty);
+    setSbBoutiqueName(firstShop?.name ?? '');
+    setSbWhatsapp(firstShop?.whatsappNumber ?? '2126');
     setDateTimeInput(toCasablancaDateTimeInput(empty.startsAt));
     setProducts([]);
     setErrorMsg(null);
@@ -117,8 +137,11 @@ export function AdminLivesPage() {
   };
 
   const startEdit = async (live: LiveEvent) => {
-    const liveProducts = await service.getProductsByLiveId(live.id);
+    const liveProducts = isSupabaseConfigured ? [] : await service.getProductsByLiveId(live.id);
+    const liveShop = shopsMap.get(live.shopId);
     setEditingId(live.id);
+    setSbBoutiqueName(liveShop?.name ?? '');
+    setSbWhatsapp(liveShop?.whatsappNumber ?? '');
     setForm({
       shopId: live.shopId,
       titleFr: live.titleFr,
@@ -197,7 +220,8 @@ export function AdminLivesPage() {
     }
 
     if (
-      !form.shopId ||
+      (!isSupabaseConfigured && !form.shopId) ||
+      (isSupabaseConfigured && !sbBoutiqueName.trim()) ||
       !form.titleFr.trim() ||
       !isValidHttpUrl(form.liveUrl.trim()) ||
       !dateTimeInput
@@ -217,6 +241,50 @@ export function AdminLivesPage() {
       startsAt: startsAtIso,
       durationMinutes: Math.max(15, Number(form.durationMinutes) || 45),
     };
+
+    if (isSupabaseConfigured) {
+      if (editingId) {
+        const { error } = await updateSupabaseLive(editingId, {
+          boutique_name: sbBoutiqueName.trim(),
+          title_fr: payload.titleFr,
+          title_ar: payload.titleAr || payload.titleFr,
+          city: payload.city,
+          category: payload.category,
+          platform: payload.platform,
+          live_url: payload.liveUrl,
+          whatsapp_number: sbWhatsapp.trim(),
+          start_time: payload.startsAt,
+          is_live: payload.status === 'live',
+        });
+        if (error) {
+          setErrorMsg(error);
+          return;
+        }
+      } else {
+        const { error } = await createSupabaseLive({
+          boutique_name: sbBoutiqueName.trim(),
+          city: payload.city,
+          category: payload.category,
+          title_fr: payload.titleFr,
+          title_ar: payload.titleAr || payload.titleFr,
+          platform: payload.platform,
+          live_url: payload.liveUrl,
+          whatsapp_number: sbWhatsapp.trim(),
+          start_time: payload.startsAt,
+          is_live: payload.status === 'live',
+        });
+        if (error) {
+          setErrorMsg(error);
+          return;
+        }
+      }
+
+      notifyChange();
+      setShowForm(false);
+      setEditingId(null);
+      setFeedback(t.admin.savedFeedback);
+      return;
+    }
 
     const validProducts = products
       .filter((p) => p.nameFr.trim().length > 0)
@@ -253,14 +321,30 @@ export function AdminLivesPage() {
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
+    setErrorMsg(null);
+    setFeedback(null);
+
     const activeSession = await requireAdminSession();
     if (!activeSession) {
       setDeleteTarget(null);
       setErrorMsg(t.admin.authRequiredError);
       return;
     }
-    await service.deleteLive(deleteTarget.id);
+
+    if (isSupabaseConfigured) {
+      const { error } = await deleteSupabaseLive(deleteTarget.id);
+      if (error) {
+        setDeleteTarget(null);
+        setErrorMsg(error);
+        return;
+      }
+      setLives((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+    } else {
+      await service.deleteLive(deleteTarget.id);
+    }
+
     setDeleteTarget(null);
+    setFeedback(t.admin.rejectedFeedback);
     notifyChange();
   };
 
@@ -291,6 +375,15 @@ export function AdminLivesPage() {
           className="p-3.5 rounded-md bg-whatsapp-soft border border-whatsapp/25 text-sm font-medium text-whatsapp"
         >
           {feedback}
+        </div>
+      )}
+
+      {!showForm && errorMsg && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-md bg-live-red-soft border border-live-red/30 text-sm font-medium text-live-red"
+        >
+          {errorMsg}
         </div>
       )}
 
@@ -326,31 +419,64 @@ export function AdminLivesPage() {
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="live-shop" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                {t.admin.liveShop} *
-              </label>
-              <select
-                id="live-shop"
-                value={form.shopId}
-                onChange={(e) => {
-                  const chosen = shopsMap.get(e.target.value);
-                  setForm({
-                    ...form,
-                    shopId: e.target.value,
-                    city: chosen?.city ?? form.city,
-                    category: chosen?.primaryCategory ?? form.category,
-                  });
-                }}
-                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-              >
-                {shops.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {isSupabaseConfigured ? (
+              <>
+                <div>
+                  <label htmlFor="live-sb-boutique" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                    {t.admin.shopName} *
+                  </label>
+                  <input
+                    id="live-sb-boutique"
+                    type="text"
+                    required
+                    value={sbBoutiqueName}
+                    onChange={(e) => setSbBoutiqueName(e.target.value)}
+                    placeholder="Maison Dar Zellige"
+                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="live-sb-whatsapp" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                    WhatsApp (2126XXXXXXXX)
+                  </label>
+                  <input
+                    id="live-sb-whatsapp"
+                    type="tel"
+                    dir="ltr"
+                    value={sbWhatsapp}
+                    onChange={(e) => setSbWhatsapp(e.target.value)}
+                    placeholder="2126XXXXXXXX"
+                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none tabular-nums"
+                  />
+                </div>
+              </>
+            ) : (
+              <div>
+                <label htmlFor="live-shop" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                  {t.admin.liveShop} *
+                </label>
+                <select
+                  id="live-shop"
+                  value={form.shopId}
+                  onChange={(e) => {
+                    const chosen = shopsMap.get(e.target.value);
+                    setForm({
+                      ...form,
+                      shopId: e.target.value,
+                      city: chosen?.city ?? form.city,
+                      category: chosen?.primaryCategory ?? form.category,
+                    });
+                  }}
+                  className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                >
+                  {shops.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div>
               <label htmlFor="live-status" className="block text-xs font-semibold text-ink-muted mb-1.5">
