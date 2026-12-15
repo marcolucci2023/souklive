@@ -307,6 +307,7 @@ export const TRANSLATIONS = {
     },
     proposeLive: {
       headerCta: 'Proposer mon Live',
+      headerCtaShort: 'Proposer',
       modalTitle: 'Proposer un Live Shopping',
       modalSubtitle:
         'Renseignez votre prochain direct. Il sera publié sur SOUKLIVE après validation par notre équipe.',
@@ -631,6 +632,7 @@ export const TRANSLATIONS = {
     },
     proposeLive: {
       headerCta: 'اقترح بثك المباشر',
+      headerCtaShort: 'اقترح بثاً',
       modalTitle: 'اقترح بث تسوق مباشر',
       modalSubtitle:
         'أدخل معلومات بثك القادم. سيتم نشره على SOUKLIVE فور مراجعته من طرف فريقنا.',
