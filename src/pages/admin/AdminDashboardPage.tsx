@@ -3,8 +3,13 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Calendar, Clock, Radio, Store, XCircle } from 'lucide-react';
 import { useDataService } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { fetchPendingSupabaseLives, isSupabaseConfigured } from '../../lib/supabase';
+import {
+  fetchPendingSupabaseLives,
+  fetchVerifiedSupabaseLives,
+  isSupabaseConfigured,
+} from '../../lib/supabase';
 import type { DashboardStats } from '../../types';
+import { isTodayInCasablanca } from '../../utils/date';
 import { PendingModerationSection } from '../../components/PendingModerationSection';
 
 export function AdminDashboardPage() {
@@ -22,18 +27,31 @@ export function AdminDashboardPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      service.getDashboardStats(),
-      isSupabaseConfigured
-        ? fetchPendingSupabaseLives()
-        : Promise.resolve({ items: [], error: null }),
-    ]).then(([data, supabasePending]) => {
-      if (!active) return;
-      setStats({
-        ...data,
-        pendingLivesCount: data.pendingLivesCount + supabasePending.items.length,
+    if (isSupabaseConfigured) {
+      Promise.all([fetchVerifiedSupabaseLives(), fetchPendingSupabaseLives()]).then(
+        ([verifiedFeed, pendingFeed]) => {
+          if (!active) return;
+          const uniqueShops = new Set(verifiedFeed.shops.map((s) => s.name.toLowerCase()));
+          setStats({
+            activeShopsCount: uniqueShops.size,
+            livesTodayCount: verifiedFeed.lives.filter(
+              (l) => l.status !== 'cancelled' && isTodayInCasablanca(l.startsAt)
+            ).length,
+            upcomingLivesCount: verifiedFeed.lives.filter(
+              (l) => l.status === 'scheduled'
+            ).length,
+            cancelledLivesCount: verifiedFeed.lives.filter(
+              (l) => l.status === 'cancelled'
+            ).length,
+            pendingLivesCount: pendingFeed.items.length,
+          });
+        }
+      );
+    } else {
+      service.getDashboardStats().then((data) => {
+        if (active) setStats(data);
       });
-    });
+    }
     return () => {
       active = false;
     };
