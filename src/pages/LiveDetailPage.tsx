@@ -25,7 +25,12 @@ import {
   buildWhatsAppUrl,
 } from '../utils/whatsapp';
 import { triggerPlatformDeepLink } from '../utils/deeplink';
-import { fetchVerifiedSupabaseLives, isSupabaseConfigured, registerClick } from '../lib/supabase';
+import {
+  fetchSafeSupabaseProductsTable,
+  fetchVerifiedSupabaseLives,
+  isSupabaseConfigured,
+  registerClick,
+} from '../lib/supabase';
 import { downloadLiveIcs } from '../utils/ics';
 import { ArtworkPreview } from '../components/ArtworkPreview';
 import { StatusBadge } from '../components/StatusBadge';
@@ -54,7 +59,10 @@ export function LiveDetailPage() {
 
     const loadDetail = async () => {
       if (isSupabaseConfigured) {
-        const sbFeed = await fetchVerifiedSupabaseLives();
+        const [sbFeed, prodRes] = await Promise.all([
+          fetchVerifiedSupabaseLives(),
+          fetchSafeSupabaseProductsTable(),
+        ]);
         if (!active) return;
         const foundLive = sbFeed.lives.find((l) => l.slug === slug) ?? null;
         if (!foundLive) {
@@ -66,10 +74,18 @@ export function LiveDetailPage() {
           return;
         }
         const foundShop = sbFeed.shops.find((s) => s.id === foundLive.shopId) ?? null;
+        const shopNameLower = foundShop?.name.trim().toLowerCase() ?? '';
+        const matchingProducts = prodRes.products.filter(
+          (p) =>
+            p.liveId === foundLive.id ||
+            (foundShop &&
+              (p.shopId === `sb-shop-${foundShop.slug}` ||
+                p.boutiqueName?.trim().toLowerCase() === shopNameLower))
+        );
         setLive(foundLive);
         setInterestCount(foundLive.interestCount);
         setShop(foundShop);
-        setProducts([]);
+        setProducts(matchingProducts);
         setOtherLives(
           foundShop
             ? sbFeed.lives.filter(
@@ -382,11 +398,22 @@ export function LiveDetailPage() {
                   key={product.id}
                   className="bg-surface border border-border-hairline rounded-xl overflow-hidden flex flex-col"
                 >
-                  <ArtworkPreview
-                    theme={product.visual ?? live.visual ?? shop.visual}
-                    category={live.category}
-                    title={pName}
-                  />
+                  {product.imageUrl ? (
+                    <div className="aspect-[16/9] bg-surface-elevated overflow-hidden">
+                      <img
+                        src={product.imageUrl}
+                        alt={pName}
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                    </div>
+                  ) : (
+                    <ArtworkPreview
+                      theme={product.visual ?? live.visual ?? shop.visual}
+                      category={live.category}
+                      title={pName}
+                    />
+                  )}
                   <div className="p-5 flex-1 flex flex-col gap-3">
                     <div className="flex items-start justify-between gap-3">
                       <h3 className="text-base font-semibold text-ink leading-snug">
