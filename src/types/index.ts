@@ -40,11 +40,15 @@ export interface Shop {
   id: string;
   name: string;
   slug: string;
+  headlineFr?: string;
+  headlineAr?: string;
   descriptionFr: string;
   descriptionAr: string;
   city: City;
   primaryCategory: Category;
   whatsappNumber: string;
+  bannerUrl?: string;
+  logoUrl?: string;
   facebookUrl?: string;
   instagramUrl?: string;
   tiktokUrl?: string;
@@ -83,11 +87,14 @@ export interface LiveEvent {
 export interface Product {
   id: string;
   liveId: string;
+  shopId?: string;
+  boutiqueName?: string;
   nameFr: string;
   nameAr: string;
   descriptionFr?: string;
   descriptionAr?: string;
   priceMad?: number;
+  imageUrl?: string;
   visual?: ArtworkTheme;
   displayOrder: number;
 }
@@ -153,6 +160,44 @@ export interface SupabaseLiveRow {
   is_live: boolean | null;
   is_verified: boolean | null;
   clicks_count: number | null;
+  created_at?: string | null;
+}
+
+export interface SupabaseShopRow {
+  id: string;
+  name: string;
+  slug: string;
+  headline_fr?: string | null;
+  headline_ar?: string | null;
+  description_fr?: string | null;
+  description_ar?: string | null;
+  city?: string | null;
+  primary_category?: string | null;
+  whatsapp_number?: string | null;
+  banner_url?: string | null;
+  logo_url?: string | null;
+  tiktok_url?: string | null;
+  instagram_url?: string | null;
+  facebook_url?: string | null;
+  youtube_url?: string | null;
+  is_verified?: boolean | null;
+  is_active?: boolean | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface SupabaseProductRow {
+  id: string;
+  boutique_name?: string | null;
+  shop_slug?: string | null;
+  live_id?: string | null;
+  name_fr: string;
+  name_ar?: string | null;
+  description_fr?: string | null;
+  description_ar?: string | null;
+  price_mad?: number | null;
+  image_url?: string | null;
+  display_order?: number | null;
   created_at?: string | null;
 }
 
