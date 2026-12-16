@@ -81,6 +81,23 @@ create policy "Admin manage shops" on public.shops for all to authenticated usin
 create policy "Public read products" on public.products for select using (true);
 create policy "Admin manage products" on public.products for all to authenticated using (true) with check (true);`;
 
+export const SUPABASE_MEDIA_BUCKET = 'souklive-media';
+
+export const SUPABASE_STORAGE_SQL = `-- À exécuter une seule fois dans Supabase SQL Editor pour activer le bouton Upload (photos lives, boutiques & produits) :
+insert into storage.buckets (id, name, public)
+values ('souklive-media', 'souklive-media', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "Public read souklive media" on storage.objects;
+create policy "Public read souklive media"
+on storage.objects for select
+using (bucket_id = 'souklive-media');
+
+drop policy if exists "Anyone upload souklive media" on storage.objects;
+create policy "Anyone upload souklive media"
+on storage.objects for insert
+with check (bucket_id = 'souklive-media');`;
+
 function isMissingTableError(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
   const code = error.code ?? '';
@@ -1114,4 +1131,116 @@ export async function registerClick(liveId: string): Promise<void> {
   } catch {
     // Compteur anonyme non bloquant
   }
+}
+
+function readBlobAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(new Error('FILE_READ_FAILED'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function compressImageForUpload(
+  file: File,
+  maxDimension = 1280,
+  quality = 0.84
+): Promise<{ blob: Blob; ext: string; contentType: string }> {
+  if (file.type === 'image/gif' || file.type === 'image/svg+xml') {
+    const ext = file.type === 'image/gif' ? 'gif' : 'svg';
+    return { blob: file, ext, contentType: file.type };
+  }
+
+  try {
+    const objectUrl = URL.createObjectURL(file);
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('IMG_DECODE_FAILED'));
+      el.src = objectUrl;
+    });
+    URL.revokeObjectURL(objectUrl);
+
+    const scale = Math.min(1, maxDimension / Math.max(img.width || 1, img.height || 1));
+    const targetW = Math.max(1, Math.round((img.width || maxDimension) * scale));
+    const targetH = Math.max(1, Math.round((img.height || maxDimension) * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('CANVAS_UNAVAILABLE');
+    }
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    const ext = outputType === 'image/png' ? 'png' : 'jpg';
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (result) => (result ? resolve(result) : reject(new Error('TO_BLOB_FAILED'))),
+        outputType,
+        outputType === 'image/jpeg' ? quality : undefined
+      );
+    });
+    return { blob, ext, contentType: outputType };
+  } catch {
+    const rawExt = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+    return {
+      blob: file,
+      ext: /^[a-z0-9]+$/.test(rawExt) ? rawExt : 'jpg',
+      contentType: file.type || 'image/jpeg',
+    };
+  }
+}
+
+export async function uploadImageToSupabase(
+  file: File,
+  folder: 'lives' | 'shops' | 'products'
+): Promise<{ url: string | null; storageMissing: boolean; error: string | null }> {
+  if (!file.type.startsWith('image/')) {
+    return { url: null, storageMissing: false, error: 'INVALID_IMAGE_TYPE' };
+  }
+  if (file.size > 12 * 1024 * 1024) {
+    return { url: null, storageMissing: false, error: 'IMAGE_TOO_LARGE' };
+  }
+
+  const { blob, ext, contentType } = await compressImageForUpload(file);
+
+  if (!supabase) {
+    try {
+      const dataUrl = await readBlobAsDataUrl(blob);
+      return { url: dataUrl, storageMissing: false, error: null };
+    } catch {
+      return { url: null, storageMissing: false, error: 'FILE_READ_FAILED' };
+    }
+  }
+
+  const safeRand = Math.random().toString(36).slice(2, 8);
+  const path = `${folder}/${Date.now()}-${safeRand}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from(SUPABASE_MEDIA_BUCKET)
+    .upload(path, blob, {
+      contentType,
+      cacheControl: '3600',
+      upsert: false,
+    });
+
+  if (error) {
+    const msg = (error.message ?? '').toLowerCase();
+    const isSetupMissing =
+      msg.includes('bucket') ||
+      msg.includes('not found') ||
+      msg.includes('row-level security') ||
+      msg.includes('policy') ||
+      msg.includes('unauthorized') ||
+      msg.includes('403') ||
+      msg.includes('404');
+    return { url: null, storageMissing: isSetupMissing, error: error.message };
+  }
+
+  const { data } = supabase.storage.from(SUPABASE_MEDIA_BUCKET).getPublicUrl(path);
+  return { url: data.publicUrl, storageMissing: false, error: null };
 }
