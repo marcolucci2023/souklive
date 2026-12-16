@@ -206,6 +206,17 @@ export function PendingModerationSection() {
                     </p>
                   </div>
 
+                  {item.imageUrl && (
+                    <div className="rounded-md overflow-hidden border border-border-hairline bg-canvas aspect-[16/9] max-h-36 w-full">
+                      <img
+                        src={item.imageUrl}
+                        alt={item.titleFr}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
+
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-ink-muted pt-1">
                     <div className="flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
