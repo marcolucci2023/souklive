@@ -42,6 +42,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LivePreviewModal } from '../../components/LivePreviewModal';
 import { PendingModerationSection } from '../../components/PendingModerationSection';
+import { ImageUploadField } from '../../components/ImageUploadField';
 
 function createEmptyLiveForm(defaultShopId: string): LiveEventInput {
   return {
@@ -722,32 +723,16 @@ export function AdminLivesPage() {
             </div>
 
             <div className="md:col-span-2">
-              <label htmlFor="live-image-url" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                {t.admin.liveImageUrl}
-              </label>
-              <div className="flex flex-col sm:flex-row gap-3 items-start">
-                <div className="flex-1 w-full">
-                  <input
-                    id="live-image-url"
-                    type="url"
-                    dir="ltr"
-                    value={form.imageUrl ?? ''}
-                    onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                    placeholder="https://.../photo-live.jpg"
-                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink placeholder:text-ink-muted/60 focus:border-ink/40 focus:outline-none"
-                  />
-                  <p className="mt-1 text-xs text-ink-muted">{t.admin.liveImageHint}</p>
-                </div>
-                {form.imageUrl && isValidHttpUrl(form.imageUrl.trim()) && (
-                  <div className="w-28 aspect-[16/9] rounded-md overflow-hidden border border-border-hairline bg-canvas shrink-0">
-                    <img
-                      src={form.imageUrl.trim()}
-                      alt=""
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                )}
-              </div>
+              <ImageUploadField
+                id="live-image-url"
+                label={t.admin.liveImageUrl}
+                hint={t.admin.liveImageHint}
+                value={form.imageUrl ?? ''}
+                onChange={(nextUrl) => setForm({ ...form, imageUrl: nextUrl })}
+                folder="lives"
+                placeholder="https://.../photo-live.jpg"
+                showAdminSqlHelper
+              />
             </div>
 
             <div className="flex items-end">
@@ -853,19 +838,17 @@ export function AdminLivesPage() {
                       className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-ink-muted mb-1">
-                      {t.admin.productImageUrl}
-                    </label>
-                    <input
-                      type="url"
-                      dir="ltr"
+                  <div className="sm:col-span-3">
+                    <ImageUploadField
+                      label={t.admin.productImageUrl}
+                      labelClassName="block text-xs font-medium text-ink-muted mb-1"
                       value={product.imageUrl ?? ''}
-                      onChange={(e) =>
-                        handleUpdateProduct(index, { imageUrl: e.target.value })
-                      }
+                      onChange={(nextUrl) => handleUpdateProduct(index, { imageUrl: nextUrl })}
+                      folder="products"
                       placeholder="https://..."
-                      className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                      previewAspect="square"
+                      inputBgClass="bg-surface"
+                      showAdminSqlHelper
                     />
                   </div>
                 </div>
