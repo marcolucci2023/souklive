@@ -297,6 +297,7 @@ export function mapSupabaseRowToLiveAndShop(row: SupabaseLiveRow): {
     durationMinutes: 60,
     status: inferLiveStatus(startsAt, row.is_live),
     interestCount: Number(row.clicks_count ?? 0),
+    imageUrl: row.image_url?.trim() || undefined,
     visual,
     featured: false,
     isVerified: Boolean(row.is_verified),
@@ -884,6 +885,7 @@ export async function submitSupabaseLiveProposal(
       category: input.category,
       platform: input.platform,
       live_url: input.liveUrl.trim(),
+      image_url: input.imageUrl?.trim() || '',
       whatsapp_number: cleanWhatsAppNumber(input.whatsappNumber),
       start_time: input.startsAt,
       title_fr: input.titleFr.trim(),
@@ -927,6 +929,7 @@ export async function fetchPendingSupabaseLives(): Promise<{
       category: row.category?.trim() || 'Mode & Caftans',
       platform: normalizePlatform(row.platform),
       liveUrl: row.live_url?.trim() || '',
+      imageUrl: row.image_url?.trim() || undefined,
       whatsappNumber: row.whatsapp_number?.trim() || '',
       startsAt: row.start_time || new Date().toISOString(),
       titleFr: row.title_fr?.trim() || row.boutique_name?.trim() || '—',
@@ -968,6 +971,7 @@ export async function updateSupabaseLive(
     category?: string;
     platform?: string;
     live_url?: string;
+    image_url?: string;
     whatsapp_number?: string;
     start_time?: string;
     is_live?: boolean;
@@ -1000,6 +1004,7 @@ export async function createSupabaseLive(fields: {
   title_ar: string;
   platform: string;
   live_url: string;
+  image_url?: string;
   whatsapp_number: string;
   start_time: string;
   is_live: boolean;
