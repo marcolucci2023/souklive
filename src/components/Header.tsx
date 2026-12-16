@@ -40,6 +40,9 @@ export function Header() {
             <NavLink to="/lives" className={navLinkClass}>
               {t.nav.programme}
             </NavLink>
+            <NavLink to="/boutiques" className={navLinkClass}>
+              {t.nav.shops}
+            </NavLink>
             <NavLink to="/confidentialite" className={navLinkClass}>
               {t.nav.privacy}
             </NavLink>
@@ -142,6 +145,17 @@ export function Header() {
               }
             >
               {t.nav.programme}
+            </NavLink>
+            <NavLink
+              to="/boutiques"
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) =>
+                `min-h-[44px] px-3 flex items-center rounded-md text-sm font-medium ${
+                  isActive ? 'bg-surface-muted text-ink' : 'text-ink-muted hover:text-ink hover:bg-surface-muted/60'
+                }`
+              }
+            >
+              {t.nav.shops}
             </NavLink>
             <NavLink
               to="/confidentialite"
