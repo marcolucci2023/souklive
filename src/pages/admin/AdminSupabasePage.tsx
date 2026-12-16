@@ -21,6 +21,7 @@ export function AdminSupabasePage() {
   const [titleAr, setTitleAr] = useState('');
   const [platform, setPlatform] = useState<string>('tiktok');
   const [liveUrl, setLiveUrl] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [startTime, setStartTime] = useState('');
 
@@ -53,6 +54,7 @@ export function AdminSupabasePage() {
         title_ar: titleAr.trim(),
         platform,
         live_url: liveUrl.trim(),
+        image_url: imageUrl.trim(),
         whatsapp_number: whatsapp.trim(),
         start_time: startTime,
         is_live: true,
@@ -72,6 +74,7 @@ export function AdminSupabasePage() {
     setTitleFr('');
     setTitleAr('');
     setLiveUrl('');
+    setImageUrl('');
     setWhatsapp('');
     setStartTime('');
     notifyChange();
@@ -278,6 +281,21 @@ export function AdminSupabasePage() {
               onChange={(e) => setLiveUrl(e.target.value)}
               placeholder="https://www.tiktok.com/@boutique/live"
               className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="quick-image-url" className="block text-xs font-semibold text-ink-muted mb-1.5">
+              {t.admin.liveImageUrl}
+            </label>
+            <input
+              id="quick-image-url"
+              type="url"
+              dir="ltr"
+              value={imageUrl}
+              onChange={(e) => setImageUrl(e.target.value)}
+              placeholder="https://.../photo-live.jpg"
+              className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink placeholder:text-ink-muted/60 focus:border-ink/40 focus:outline-none"
             />
           </div>
 
