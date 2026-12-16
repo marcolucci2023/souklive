@@ -31,6 +31,7 @@ export function ProposeLiveModal({ open, onClose }: ProposeLiveModalProps) {
   const [category, setCategory] = useState<Category>('Mode & Caftans');
   const [platform, setPlatform] = useState<Platform>('tiktok');
   const [liveUrl, setLiveUrl] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [dateTimeInput, setDateTimeInput] = useState(() =>
     toCasablancaDateTimeInput(new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString())
@@ -59,6 +60,7 @@ export function ProposeLiveModal({ open, onClose }: ProposeLiveModalProps) {
     setCategory('Mode & Caftans');
     setPlatform('tiktok');
     setLiveUrl('');
+    setImageUrl('');
     setWhatsappNumber('');
     setDateTimeInput(
       toCasablancaDateTimeInput(new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString())
@@ -112,6 +114,7 @@ export function ProposeLiveModal({ open, onClose }: ProposeLiveModalProps) {
       category,
       platform,
       liveUrl: liveUrl.trim(),
+      imageUrl: imageUrl.trim() || undefined,
       whatsappNumber: whatsappNumber.trim(),
       startsAt: startsAtIso,
       titleFr: titleFr.trim(),
@@ -348,6 +351,24 @@ export function ProposeLiveModal({ open, onClose }: ProposeLiveModalProps) {
                 value={titleFr}
                 onChange={(e) => setTitleFr(e.target.value)}
                 placeholder={t.proposeLive.titlePlaceholder}
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink placeholder:text-ink-muted/60 focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="propose-image-url"
+                className="block text-xs font-semibold text-ink-muted mb-1.5"
+              >
+                {t.proposeLive.imageUrlLabel}
+              </label>
+              <input
+                id="propose-image-url"
+                type="url"
+                dir="ltr"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder={t.proposeLive.imageUrlPlaceholder}
                 className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink placeholder:text-ink-muted/60 focus:border-ink/40 focus:outline-none"
               />
             </div>
