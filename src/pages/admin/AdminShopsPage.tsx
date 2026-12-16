@@ -35,6 +35,7 @@ import type {
 import { shopSlugFromName } from '../../utils/slug';
 import { cleanWhatsAppNumber, isValidWhatsAppNumber } from '../../utils/whatsapp';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { ImageUploadField } from '../../components/ImageUploadField';
 
 const EMPTY_SHOP_FORM: ShopInput = {
   name: '',
@@ -548,35 +549,30 @@ export function AdminShopsPage() {
             </div>
 
             <div>
-              <label htmlFor="shop-banner-url" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                {t.admin.shopBannerUrl}
-              </label>
-              <input
+              <ImageUploadField
                 id="shop-banner-url"
-                type="url"
-                dir="ltr"
+                label={t.admin.shopBannerUrl}
+                hint={t.admin.shopMediaHint}
                 value={form.bannerUrl ?? ''}
-                onChange={(e) => setForm({ ...form, bannerUrl: e.target.value })}
+                onChange={(nextUrl) => setForm({ ...form, bannerUrl: nextUrl })}
+                folder="shops"
                 placeholder="https://..."
-                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                showAdminSqlHelper
               />
-              <p className="text-xs text-ink-muted mt-1">{t.admin.shopMediaHint}</p>
             </div>
 
             <div>
-              <label htmlFor="shop-logo-url" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                {t.admin.shopLogoUrl}
-              </label>
-              <input
+              <ImageUploadField
                 id="shop-logo-url"
-                type="url"
-                dir="ltr"
+                label={t.admin.shopLogoUrl}
+                hint={t.admin.shopMediaHint}
                 value={form.logoUrl ?? ''}
-                onChange={(e) => setForm({ ...form, logoUrl: e.target.value })}
+                onChange={(nextUrl) => setForm({ ...form, logoUrl: nextUrl })}
+                folder="shops"
                 placeholder="https://..."
-                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                previewAspect="square"
+                showAdminSqlHelper
               />
-              <p className="text-xs text-ink-muted mt-1">{t.admin.shopMediaHint}</p>
             </div>
 
             <div>
@@ -818,19 +814,19 @@ export function AdminShopsPage() {
                         className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-medium text-ink-muted mb-1">
-                        {t.admin.productImageUrl}
-                      </label>
-                      <input
-                        type="url"
-                        dir="ltr"
+                    <div className="md:col-span-3">
+                      <ImageUploadField
+                        label={t.admin.productImageUrl}
+                        labelClassName="block text-xs font-medium text-ink-muted mb-1"
                         value={product.imageUrl ?? ''}
-                        onChange={(e) =>
-                          handleUpdateProduct(index, { imageUrl: e.target.value })
+                        onChange={(nextUrl) =>
+                          handleUpdateProduct(index, { imageUrl: nextUrl })
                         }
+                        folder="products"
                         placeholder="https://..."
-                        className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                        previewAspect="square"
+                        inputBgClass="bg-surface"
+                        showAdminSqlHelper
                       />
                     </div>
                   </div>
