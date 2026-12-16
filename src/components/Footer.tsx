@@ -30,6 +30,12 @@ export function Footer() {
             </a>
           )}
           <Link
+            to="/boutiques"
+            className="min-h-[44px] inline-flex items-center hover:text-ink transition-colors whitespace-nowrap"
+          >
+            {t.nav.shops}
+          </Link>
+          <Link
             to="/confidentialite"
             className="min-h-[44px] inline-flex items-center hover:text-ink transition-colors whitespace-nowrap"
           >
