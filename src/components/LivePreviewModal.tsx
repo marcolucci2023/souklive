@@ -57,6 +57,7 @@ export function LivePreviewModal({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
             <div className="md:col-span-5 rounded-lg overflow-hidden border border-border-hairline">
               <ArtworkPreview
+                imageUrl={liveData.imageUrl}
                 theme={liveData.visual ?? shop?.visual}
                 category={liveData.category}
                 title={title}
