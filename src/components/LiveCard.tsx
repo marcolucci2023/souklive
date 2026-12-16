@@ -59,6 +59,7 @@ export function LiveCard({ live, shop }: LiveCardProps) {
   const [editPlatform, setEditPlatform] = useState<Platform>(live.platform);
   const [editStatus, setEditStatus] = useState<LiveStatus>(live.status);
   const [editUrl, setEditUrl] = useState(live.liveUrl);
+  const [editImageUrl, setEditImageUrl] = useState(live.imageUrl ?? '');
   const [editStartsAt, setEditStartsAt] = useState(() =>
     toCasablancaDateTimeInput(live.startsAt)
   );
@@ -98,6 +99,7 @@ export function LiveCard({ live, shop }: LiveCardProps) {
     setEditPlatform(live.platform);
     setEditStatus(live.status);
     setEditUrl(live.liveUrl);
+    setEditImageUrl(live.imageUrl ?? '');
     setEditStartsAt(toCasablancaDateTimeInput(live.startsAt));
     setAdminError(null);
     setEditModalOpen(true);
@@ -124,6 +126,7 @@ export function LiveCard({ live, shop }: LiveCardProps) {
         category: editCategory,
         platform: editPlatform,
         live_url: editUrl.trim(),
+        image_url: editImageUrl.trim(),
         start_time: nextStartsAt,
         is_live: editStatus === 'live',
       });
@@ -142,6 +145,7 @@ export function LiveCard({ live, shop }: LiveCardProps) {
         platform: editPlatform,
         status: editStatus,
         liveUrl: editUrl.trim(),
+        imageUrl: editImageUrl.trim() || undefined,
         startsAt: nextStartsAt,
       });
     }
@@ -195,6 +199,7 @@ export function LiveCard({ live, shop }: LiveCardProps) {
           aria-label={title}
         >
           <ArtworkPreview
+            imageUrl={live.imageUrl}
             theme={live.visual ?? shop?.visual}
             category={live.category}
             title={title}
@@ -489,6 +494,20 @@ export function LiveCard({ live, shop }: LiveCardProps) {
                   value={editUrl}
                   onChange={(e) => setEditUrl(e.target.value)}
                   className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">
+                  {t.admin.liveImageUrl}
+                </label>
+                <input
+                  type="url"
+                  dir="ltr"
+                  value={editImageUrl}
+                  onChange={(e) => setEditImageUrl(e.target.value)}
+                  placeholder="https://.../photo-live.jpg"
+                  className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink placeholder:text-ink-muted/60 focus:border-ink/40 focus:outline-none"
                 />
               </div>
 
