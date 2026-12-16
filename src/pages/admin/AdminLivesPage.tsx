@@ -58,6 +58,7 @@ function createEmptyLiveForm(defaultShopId: string): LiveEventInput {
     durationMinutes: 60,
     status: 'scheduled',
     interestCount: 0,
+    imageUrl: '',
     visual: 'caftan-atelier',
     featured: false,
   };
@@ -166,6 +167,7 @@ export function AdminLivesPage() {
       durationMinutes: live.durationMinutes,
       status: live.status,
       interestCount: live.interestCount,
+      imageUrl: live.imageUrl ?? '',
       visual: live.visual ?? 'caftan-atelier',
       featured: live.featured,
     });
@@ -251,6 +253,7 @@ export function AdminLivesPage() {
       descriptionFr: form.descriptionFr.trim(),
       descriptionAr: form.descriptionAr.trim(),
       liveUrl: form.liveUrl.trim(),
+      imageUrl: form.imageUrl?.trim() || undefined,
       startsAt: startsAtIso,
       durationMinutes: Math.max(15, Number(form.durationMinutes) || 45),
     };
@@ -284,6 +287,7 @@ export function AdminLivesPage() {
           category: payload.category,
           platform: payload.platform,
           live_url: payload.liveUrl,
+          image_url: payload.imageUrl || '',
           whatsapp_number: sbWhatsapp.trim(),
           start_time: payload.startsAt,
           is_live: payload.status === 'live',
@@ -301,6 +305,7 @@ export function AdminLivesPage() {
           title_ar: payload.titleAr || payload.titleFr,
           platform: payload.platform,
           live_url: payload.liveUrl,
+          image_url: payload.imageUrl || '',
           whatsapp_number: sbWhatsapp.trim(),
           start_time: payload.startsAt,
           is_live: payload.status === 'live',
@@ -714,6 +719,35 @@ export function AdminLivesPage() {
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <label htmlFor="live-image-url" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.liveImageUrl}
+              </label>
+              <div className="flex flex-col sm:flex-row gap-3 items-start">
+                <div className="flex-1 w-full">
+                  <input
+                    id="live-image-url"
+                    type="url"
+                    dir="ltr"
+                    value={form.imageUrl ?? ''}
+                    onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
+                    placeholder="https://.../photo-live.jpg"
+                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink placeholder:text-ink-muted/60 focus:border-ink/40 focus:outline-none"
+                  />
+                  <p className="mt-1 text-xs text-ink-muted">{t.admin.liveImageHint}</p>
+                </div>
+                {form.imageUrl && isValidHttpUrl(form.imageUrl.trim()) && (
+                  <div className="w-28 aspect-[16/9] rounded-md overflow-hidden border border-border-hairline bg-canvas shrink-0">
+                    <img
+                      src={form.imageUrl.trim()}
+                      alt=""
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="flex items-end">
