@@ -764,6 +764,74 @@ export async function replaceSupabaseShopProducts(
   return { tableMissing: false, error: null };
 }
 
+export async function fetchSupabaseProductsByLiveId(
+  liveId: string
+): Promise<{ products: Product[]; tableMissing: boolean; error: string | null }> {
+  if (!supabase) return { products: [], tableMissing: false, error: null };
+  const { data, error } = await supabase
+    .from('products')
+    .select('*')
+    .eq('live_id', liveId)
+    .order('display_order', { ascending: true });
+
+  if (error) {
+    if (isMissingTableError(error)) {
+      return { products: [], tableMissing: true, error: null };
+    }
+    return { products: [], tableMissing: false, error: error.message };
+  }
+
+  return {
+    products: ((data ?? []) as SupabaseProductRow[]).map(mapSupabaseProductRow),
+    tableMissing: false,
+    error: null,
+  };
+}
+
+export async function replaceSupabaseLiveProducts(
+  liveId: string,
+  shopSlug: string,
+  boutiqueName: string,
+  items: ProductInput[]
+): Promise<{ tableMissing: boolean; error: string | null }> {
+  if (!supabase) return { tableMissing: false, error: 'SUPABASE_NOT_CONFIGURED' };
+
+  const delRes = await supabase.from('products').delete().eq('live_id', liveId);
+  if (delRes.error) {
+    if (isMissingTableError(delRes.error)) {
+      return { tableMissing: true, error: null };
+    }
+    return { tableMissing: false, error: delRes.error.message };
+  }
+
+  if (items.length === 0) {
+    return { tableMissing: false, error: null };
+  }
+
+  const payload = items.map((item, idx) => ({
+    boutique_name: boutiqueName,
+    shop_slug: shopSlug,
+    live_id: liveId,
+    name_fr: item.nameFr.trim(),
+    name_ar: item.nameAr.trim() || item.nameFr.trim(),
+    description_fr: item.descriptionFr?.trim() || '',
+    description_ar: item.descriptionAr?.trim() || '',
+    price_mad: item.priceMad ?? null,
+    image_url: item.imageUrl?.trim() || '',
+    display_order: idx + 1,
+  }));
+
+  const { error } = await supabase.from('products').insert(payload);
+  if (error) {
+    if (isMissingTableError(error)) {
+      return { tableMissing: true, error: null };
+    }
+    return { tableMissing: false, error: error.message };
+  }
+
+  return { tableMissing: false, error: null };
+}
+
 export async function deleteSupabaseShopFull(params: {
   shopSlug: string;
   boutiqueName: string;
