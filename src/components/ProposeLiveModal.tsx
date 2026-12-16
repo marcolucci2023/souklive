@@ -7,6 +7,7 @@ import { isSupabaseConfigured, submitSupabaseLiveProposal } from '../lib/supabas
 import type { Category, City, Platform } from '../types';
 import { fromCasablancaDateTimeInput, toCasablancaDateTimeInput } from '../utils/date';
 import { isValidWhatsAppNumber } from '../utils/whatsapp';
+import { ImageUploadField } from './ImageUploadField';
 
 interface ProposeLiveModalProps {
   open: boolean;
@@ -355,23 +356,15 @@ export function ProposeLiveModal({ open, onClose }: ProposeLiveModalProps) {
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="propose-image-url"
-                className="block text-xs font-semibold text-ink-muted mb-1.5"
-              >
-                {t.proposeLive.imageUrlLabel}
-              </label>
-              <input
-                id="propose-image-url"
-                type="url"
-                dir="ltr"
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-                placeholder={t.proposeLive.imageUrlPlaceholder}
-                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink placeholder:text-ink-muted/60 focus:border-ink/40 focus:outline-none"
-              />
-            </div>
+            <ImageUploadField
+              id="propose-image-url"
+              label={t.proposeLive.imageUrlLabel}
+              hint={t.proposeLive.uploadHint}
+              value={imageUrl}
+              onChange={setImageUrl}
+              folder="lives"
+              placeholder={t.proposeLive.imageUrlPlaceholder}
+            />
 
             <div className="p-3.5 rounded-lg bg-canvas border border-border-hairline">
               <label className="flex items-start gap-3 cursor-pointer text-xs sm:text-sm text-ink leading-snug">
