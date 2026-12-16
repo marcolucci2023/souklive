@@ -106,7 +106,9 @@ export function ArtworkPreview({
   const [imgFailed, setImgFailed] = useState(false);
   const cleanImageUrl = imageUrl?.trim() || '';
   const hasHttpImage =
-    cleanImageUrl.startsWith('https://') || cleanImageUrl.startsWith('http://');
+    cleanImageUrl.startsWith('https://') ||
+    cleanImageUrl.startsWith('http://') ||
+    cleanImageUrl.startsWith('data:image/');
 
   useEffect(() => {
     setImgFailed(false);
