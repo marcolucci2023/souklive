@@ -1,36 +1,60 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { BadgeCheck, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  BadgeCheck,
+  Check,
+  Copy,
+  Database,
+  ExternalLink,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { ARTWORK_THEMES, CATEGORIES, CITIES } from '../../config';
 import { useAuth } from '../../context/AuthContext';
 import { useDataService } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import {
-  deleteSupabaseLivesByIds,
+  deleteSupabaseShopFull,
   fetchSupabaseBoutiques,
   isSupabaseConfigured,
+  replaceSupabaseShopProducts,
+  SUPABASE_ENRICHED_SHOPS_SQL,
   updateSupabaseLivesByIds,
+  upsertSupabaseShop,
   type SupabaseBoutiqueSummary,
 } from '../../lib/supabase';
-import type { ArtworkTheme, Category, City, Shop, ShopInput } from '../../types';
+import type {
+  ArtworkTheme,
+  Category,
+  City,
+  ProductInput,
+  Shop,
+  ShopInput,
+} from '../../types';
+import { shopSlugFromName } from '../../utils/slug';
 import { cleanWhatsAppNumber, isValidWhatsAppNumber } from '../../utils/whatsapp';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 
 const EMPTY_SHOP_FORM: ShopInput = {
   name: '',
+  headlineFr: '',
+  headlineAr: '',
   descriptionFr: '',
   descriptionAr: '',
   city: 'Casablanca',
   primaryCategory: 'Mode & Caftans',
   whatsappNumber: '+212',
+  bannerUrl: '',
+  logoUrl: '',
   facebookUrl: '',
   instagramUrl: '',
   tiktokUrl: '',
   youtubeUrl: '',
   visual: 'caftan-atelier',
-  isVerified: false,
-  writtenAuthorizationConfirmed: false,
-  isActive: false,
+  isVerified: true,
+  writtenAuthorizationConfirmed: true,
+  isActive: true,
 };
 
 export function AdminShopsPage() {
@@ -42,10 +66,18 @@ export function AdminShopsPage() {
   const [sbMetaByShopId, setSbMetaByShopId] = useState<Map<string, SupabaseBoutiqueSummary>>(
     () => new Map()
   );
+  const [shopsTableExists, setShopsTableExists] = useState(true);
+  const [productsTableExists, setProductsTableExists] = useState(true);
+  const [sqlCopied, setSqlCopied] = useState(false);
+
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingOriginalSlug, setEditingOriginalSlug] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<ShopInput>(EMPTY_SHOP_FORM);
+  const [shopProducts, setShopProducts] = useState<ProductInput[]>([]);
+
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Shop | null>(null);
@@ -55,20 +87,24 @@ export function AdminShopsPage() {
     setLoading(true);
 
     if (isSupabaseConfigured) {
-      fetchSupabaseBoutiques().then(({ boutiques, error }) => {
-        if (!active) return;
-        if (error) {
-          setErrorMsg(error);
+      fetchSupabaseBoutiques().then(
+        ({ boutiques, shopsTableExists: hasShops, productsTableExists: hasProds, error }) => {
+          if (!active) return;
+          if (error) {
+            setErrorMsg(error);
+          }
+          setShopsTableExists(hasShops);
+          setProductsTableExists(hasProds);
+          const metaMap = new Map<string, SupabaseBoutiqueSummary>();
+          const list = boutiques.map((item) => {
+            metaMap.set(item.shop.id, item);
+            return item.shop;
+          });
+          setSbMetaByShopId(metaMap);
+          setShops(list);
+          setLoading(false);
         }
-        const metaMap = new Map<string, SupabaseBoutiqueSummary>();
-        const list = boutiques.map((item) => {
-          metaMap.set(item.shop.id, item);
-          return item.shop;
-        });
-        setSbMetaByShopId(metaMap);
-        setShops(list);
-        setLoading(false);
-      });
+      );
     } else {
       service.getShops({ includeInactive: true }).then((list) => {
         if (!active) return;
@@ -84,21 +120,29 @@ export function AdminShopsPage() {
 
   const startCreate = () => {
     setEditingId(null);
+    setEditingOriginalSlug(null);
     setForm(EMPTY_SHOP_FORM);
+    setShopProducts([]);
     setErrorMsg(null);
     setFeedback(null);
     setShowForm(true);
   };
 
   const startEdit = (shop: Shop) => {
+    const sbMeta = sbMetaByShopId.get(shop.id);
     setEditingId(shop.id);
+    setEditingOriginalSlug(shop.slug);
     setForm({
       name: shop.name,
+      headlineFr: shop.headlineFr ?? '',
+      headlineAr: shop.headlineAr ?? '',
       descriptionFr: shop.descriptionFr,
       descriptionAr: shop.descriptionAr,
       city: shop.city,
       primaryCategory: shop.primaryCategory,
-      whatsappNumber: shop.whatsappNumber,
+      whatsappNumber: shop.whatsappNumber || '+212',
+      bannerUrl: shop.bannerUrl ?? '',
+      logoUrl: shop.logoUrl ?? '',
       facebookUrl: shop.facebookUrl ?? '',
       instagramUrl: shop.instagramUrl ?? '',
       tiktokUrl: shop.tiktokUrl ?? '',
@@ -108,9 +152,64 @@ export function AdminShopsPage() {
       writtenAuthorizationConfirmed: shop.writtenAuthorizationConfirmed,
       isActive: shop.isActive,
     });
+    setShopProducts(
+      (sbMeta?.products ?? []).map((p) => ({
+        id: p.id,
+        liveId: p.liveId,
+        shopId: p.shopId,
+        boutiqueName: p.boutiqueName,
+        nameFr: p.nameFr,
+        nameAr: p.nameAr,
+        descriptionFr: p.descriptionFr ?? '',
+        descriptionAr: p.descriptionAr ?? '',
+        priceMad: p.priceMad,
+        imageUrl: p.imageUrl ?? '',
+        displayOrder: p.displayOrder,
+      }))
+    );
     setErrorMsg(null);
     setFeedback(null);
     setShowForm(true);
+  };
+
+  const handleAddProduct = () => {
+    setShopProducts((prev) => [
+      ...prev,
+      {
+        liveId: '',
+        nameFr: '',
+        nameAr: '',
+        descriptionFr: '',
+        descriptionAr: '',
+        priceMad: undefined,
+        imageUrl: '',
+        displayOrder: prev.length + 1,
+      },
+    ]);
+  };
+
+  const handleUpdateProduct = (index: number, patch: Partial<ProductInput>) => {
+    setShopProducts((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item))
+    );
+  };
+
+  const handleRemoveProduct = (index: number) => {
+    setShopProducts((prev) =>
+      prev
+        .filter((_, idx) => idx !== index)
+        .map((item, idx) => ({ ...item, displayOrder: idx + 1 }))
+    );
+  };
+
+  const handleCopySql = async () => {
+    try {
+      await navigator.clipboard.writeText(SUPABASE_ENRICHED_SHOPS_SQL);
+      setSqlCopied(true);
+      setTimeout(() => setSqlCopied(false), 2500);
+    } catch {
+      // Clipboard API fallback not needed
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -135,26 +234,99 @@ export function AdminShopsPage() {
     }
 
     if (isSupabaseConfigured) {
-      if (!editingId) return;
-      const meta = sbMetaByShopId.get(editingId);
-      if (!meta) return;
+      setSaving(true);
+      const targetName = form.name.trim();
+      const targetSlug = editingOriginalSlug || shopSlugFromName(targetName);
+      const cleanedWa = form.whatsappNumber.trim()
+        ? cleanWhatsAppNumber(form.whatsappNumber)
+        : '';
 
-      const { error } = await updateSupabaseLivesByIds(meta.liveIds, {
-        boutique_name: form.name.trim(),
-        city: form.city,
-        category: form.primaryCategory,
-        whatsapp_number: cleanWhatsAppNumber(form.whatsappNumber),
-        is_verified: form.isVerified,
-      });
-
-      if (error) {
-        setErrorMsg(error);
-        return;
+      if (editingId) {
+        const meta = sbMetaByShopId.get(editingId);
+        if (meta && meta.liveIds.length > 0) {
+          const { error: livesErr } = await updateSupabaseLivesByIds(meta.liveIds, {
+            boutique_name: targetName,
+            city: form.city,
+            category: form.primaryCategory,
+            whatsapp_number: cleanedWa,
+            is_verified: form.isVerified,
+          });
+          if (livesErr) {
+            setSaving(false);
+            setErrorMsg(livesErr);
+            return;
+          }
+        }
       }
 
+      const shopUpsertRes = await upsertSupabaseShop({
+        name: targetName,
+        slug: targetSlug,
+        headline_fr: form.headlineFr?.trim() || '',
+        headline_ar: form.headlineAr?.trim() || '',
+        description_fr: form.descriptionFr.trim(),
+        description_ar: form.descriptionAr.trim(),
+        city: form.city,
+        primary_category: form.primaryCategory,
+        whatsapp_number: cleanedWa,
+        banner_url: form.bannerUrl?.trim() || '',
+        logo_url: form.logoUrl?.trim() || '',
+        tiktok_url: form.tiktokUrl?.trim() || '',
+        instagram_url: form.instagramUrl?.trim() || '',
+        facebook_url: form.facebookUrl?.trim() || '',
+        youtube_url: form.youtubeUrl?.trim() || '',
+        is_verified: form.isVerified,
+        is_active: form.isActive,
+      });
+
+      if (shopUpsertRes.error) {
+        setSaving(false);
+        setErrorMsg(shopUpsertRes.error);
+        return;
+      }
+      if (shopUpsertRes.tableMissing) {
+        setShopsTableExists(false);
+        if (!editingId) {
+          setSaving(false);
+          setErrorMsg(t.admin.sqlSetupDesc);
+          return;
+        }
+      }
+
+      const validProducts = shopProducts
+        .filter((p) => p.nameFr.trim().length > 0)
+        .map((p, idx) => ({
+          ...p,
+          priceMad:
+            p.priceMad !== undefined &&
+            !Number.isNaN(Number(p.priceMad)) &&
+            Number(p.priceMad) > 0
+              ? Number(p.priceMad)
+              : undefined,
+          displayOrder: idx + 1,
+        }));
+
+      if (validProducts.length > 0 || productsTableExists) {
+        const prodRes = await replaceSupabaseShopProducts(
+          targetSlug,
+          targetName,
+          validProducts
+        );
+        if (prodRes.error) {
+          setSaving(false);
+          setErrorMsg(prodRes.error);
+          return;
+        }
+        if (prodRes.tableMissing) {
+          setProductsTableExists(false);
+        }
+      }
+
+      setSaving(false);
       notifyChange();
       setShowForm(false);
       setEditingId(null);
+      setEditingOriginalSlug(null);
       setFeedback(t.admin.savedFeedback);
       return;
     }
@@ -167,9 +339,13 @@ export function AdminShopsPage() {
     const payload: ShopInput = {
       ...form,
       name: form.name.trim(),
+      headlineFr: form.headlineFr?.trim() || undefined,
+      headlineAr: form.headlineAr?.trim() || undefined,
       descriptionFr: form.descriptionFr.trim(),
       descriptionAr: form.descriptionAr.trim(),
       whatsappNumber: form.whatsappNumber.trim(),
+      bannerUrl: form.bannerUrl?.trim() || undefined,
+      logoUrl: form.logoUrl?.trim() || undefined,
       facebookUrl: form.facebookUrl?.trim() || undefined,
       instagramUrl: form.instagramUrl?.trim() || undefined,
       tiktokUrl: form.tiktokUrl?.trim() || undefined,
@@ -205,8 +381,11 @@ export function AdminShopsPage() {
 
     if (isSupabaseConfigured) {
       const meta = sbMetaByShopId.get(deleteTarget.id);
-      const ids = meta?.liveIds ?? [];
-      const { error } = await deleteSupabaseLivesByIds(ids);
+      const { error } = await deleteSupabaseShopFull({
+        shopSlug: deleteTarget.slug,
+        boutiqueName: deleteTarget.name,
+        liveIds: meta?.liveIds ?? [],
+      });
       if (error) {
         setDeleteTarget(null);
         setErrorMsg(error);
@@ -226,26 +405,49 @@ export function AdminShopsPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-bold text-ink">{t.admin.shopsTitle}</h1>
-        {!showForm &&
-          (isSupabaseConfigured ? (
-            <Link
-              to="/admin/lives"
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 text-sm font-semibold text-canvas bg-ink hover:bg-ink/90 rounded-md transition-colors whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{t.admin.addShopViaLive}</span>
-            </Link>
-          ) : (
+        {!showForm && (
+          <button
+            type="button"
+            onClick={startCreate}
+            className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 text-sm font-semibold text-canvas bg-ink hover:bg-ink/90 rounded-md transition-colors whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t.admin.newShop}</span>
+          </button>
+        )}
+      </div>
+
+      {isSupabaseConfigured && (!shopsTableExists || !productsTableExists) && (
+        <div className="bg-surface border border-accent-amber/35 rounded-xl p-5 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <Database className="w-5 h-5 text-accent-amber shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-1">
+                <h2 className="text-sm font-bold text-ink">{t.admin.sqlSetupTitle}</h2>
+                <p className="text-xs text-ink-muted max-w-3xl">{t.admin.sqlSetupDesc}</p>
+              </div>
+            </div>
             <button
               type="button"
-              onClick={startCreate}
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 text-sm font-semibold text-canvas bg-ink hover:bg-ink/90 rounded-md transition-colors whitespace-nowrap"
+              onClick={() => void handleCopySql()}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-semibold text-ink bg-surface-elevated border border-border-hairline hover:bg-surface-muted rounded-md transition-colors whitespace-nowrap"
             >
-              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{t.admin.newShop}</span>
+              {sqlCopied ? (
+                <Check className="w-3.5 h-3.5 text-whatsapp shrink-0" aria-hidden="true" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>{sqlCopied ? t.admin.sqlCopied : t.admin.copySql}</span>
             </button>
-          ))}
-      </div>
+          </div>
+          <pre
+            dir="ltr"
+            className="p-3 rounded-md bg-canvas border border-border-hairline text-[11px] text-ink-muted overflow-x-auto max-h-48"
+          >
+            {SUPABASE_ENRICHED_SHOPS_SQL}
+          </pre>
+        </div>
+      )}
 
       {feedback && (
         <div
@@ -303,19 +505,78 @@ export function AdminShopsPage() {
 
             <div>
               <label htmlFor="shop-whatsapp" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                {t.admin.shopWhatsapp} *
+                {t.admin.shopWhatsapp}
               </label>
               <input
                 id="shop-whatsapp"
                 type="tel"
                 dir="ltr"
-                required
                 value={form.whatsappNumber}
                 onChange={(e) => setForm({ ...form, whatsappNumber: e.target.value })}
                 placeholder="+212661248910"
                 className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none tabular-nums"
               />
               <p className="text-xs text-ink-muted mt-1">{t.admin.shopWhatsappHint}</p>
+            </div>
+
+            <div>
+              <label htmlFor="shop-headline-fr" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.shopHeadlineFr}
+              </label>
+              <input
+                id="shop-headline-fr"
+                type="text"
+                value={form.headlineFr ?? ''}
+                onChange={(e) => setForm({ ...form, headlineFr: e.target.value })}
+                placeholder="Caftans haute couture & créations sur mesure"
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="shop-headline-ar" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.shopHeadlineAr}
+              </label>
+              <input
+                id="shop-headline-ar"
+                type="text"
+                dir="rtl"
+                value={form.headlineAr ?? ''}
+                onChange={(e) => setForm({ ...form, headlineAr: e.target.value })}
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="shop-banner-url" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.shopBannerUrl}
+              </label>
+              <input
+                id="shop-banner-url"
+                type="url"
+                dir="ltr"
+                value={form.bannerUrl ?? ''}
+                onChange={(e) => setForm({ ...form, bannerUrl: e.target.value })}
+                placeholder="https://..."
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+              <p className="text-xs text-ink-muted mt-1">{t.admin.shopMediaHint}</p>
+            </div>
+
+            <div>
+              <label htmlFor="shop-logo-url" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.shopLogoUrl}
+              </label>
+              <input
+                id="shop-logo-url"
+                type="url"
+                dir="ltr"
+                value={form.logoUrl ?? ''}
+                onChange={(e) => setForm({ ...form, logoUrl: e.target.value })}
+                placeholder="https://..."
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+              <p className="text-xs text-ink-muted mt-1">{t.admin.shopMediaHint}</p>
             </div>
 
             <div>
@@ -354,146 +615,269 @@ export function AdminShopsPage() {
               </select>
             </div>
 
+            <div>
+              <label htmlFor="shop-desc-fr" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.shopDescFr}
+              </label>
+              <textarea
+                id="shop-desc-fr"
+                rows={3}
+                value={form.descriptionFr}
+                onChange={(e) => setForm({ ...form, descriptionFr: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="shop-desc-ar" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                {t.admin.shopDescAr}
+              </label>
+              <textarea
+                id="shop-desc-ar"
+                rows={3}
+                dir="rtl"
+                value={form.descriptionAr}
+                onChange={(e) => setForm({ ...form, descriptionAr: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="shop-tt" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                TikTok URL
+              </label>
+              <input
+                id="shop-tt"
+                type="url"
+                dir="ltr"
+                value={form.tiktokUrl ?? ''}
+                onChange={(e) => setForm({ ...form, tiktokUrl: e.target.value })}
+                placeholder="https://www.tiktok.com/@..."
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="shop-ig" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                Instagram URL
+              </label>
+              <input
+                id="shop-ig"
+                type="url"
+                dir="ltr"
+                value={form.instagramUrl ?? ''}
+                onChange={(e) => setForm({ ...form, instagramUrl: e.target.value })}
+                placeholder="https://www.instagram.com/..."
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="shop-fb" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                Facebook URL
+              </label>
+              <input
+                id="shop-fb"
+                type="url"
+                dir="ltr"
+                value={form.facebookUrl ?? ''}
+                onChange={(e) => setForm({ ...form, facebookUrl: e.target.value })}
+                placeholder="https://www.facebook.com/..."
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="shop-yt" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                YouTube URL
+              </label>
+              <input
+                id="shop-yt"
+                type="url"
+                dir="ltr"
+                value={form.youtubeUrl ?? ''}
+                onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })}
+                placeholder="https://www.youtube.com/..."
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              />
+            </div>
+
             {!isSupabaseConfigured && (
-              <>
-                <div>
-                  <label htmlFor="shop-desc-fr" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                    {t.admin.shopDescFr} *
-                  </label>
-                  <textarea
-                    id="shop-desc-fr"
-                    rows={3}
-                    value={form.descriptionFr}
-                    onChange={(e) => setForm({ ...form, descriptionFr: e.target.value })}
-                    className="w-full px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="shop-desc-ar" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                    {t.admin.shopDescAr}
-                  </label>
-                  <textarea
-                    id="shop-desc-ar"
-                    rows={3}
-                    dir="rtl"
-                    value={form.descriptionAr}
-                    onChange={(e) => setForm({ ...form, descriptionAr: e.target.value })}
-                    className="w-full px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="shop-tt" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                    TikTok URL
-                  </label>
-                  <input
-                    id="shop-tt"
-                    type="url"
-                    dir="ltr"
-                    value={form.tiktokUrl ?? ''}
-                    onChange={(e) => setForm({ ...form, tiktokUrl: e.target.value })}
-                    placeholder="https://www.tiktok.com/@..."
-                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="shop-ig" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                    Instagram URL
-                  </label>
-                  <input
-                    id="shop-ig"
-                    type="url"
-                    dir="ltr"
-                    value={form.instagramUrl ?? ''}
-                    onChange={(e) => setForm({ ...form, instagramUrl: e.target.value })}
-                    placeholder="https://www.instagram.com/..."
-                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="shop-fb" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                    Facebook URL
-                  </label>
-                  <input
-                    id="shop-fb"
-                    type="url"
-                    dir="ltr"
-                    value={form.facebookUrl ?? ''}
-                    onChange={(e) => setForm({ ...form, facebookUrl: e.target.value })}
-                    placeholder="https://www.facebook.com/..."
-                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="shop-yt" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                    YouTube URL
-                  </label>
-                  <input
-                    id="shop-yt"
-                    type="url"
-                    dir="ltr"
-                    value={form.youtubeUrl ?? ''}
-                    onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })}
-                    placeholder="https://www.youtube.com/..."
-                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="shop-visual" className="block text-xs font-semibold text-ink-muted mb-1.5">
-                    {t.admin.shopVisual}
-                  </label>
-                  <select
-                    id="shop-visual"
-                    value={form.visual ?? 'caftan-atelier'}
-                    onChange={(e) => setForm({ ...form, visual: e.target.value as ArtworkTheme })}
-                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
-                  >
-                    {ARTWORK_THEMES.map((theme) => (
-                      <option key={theme} value={theme}>
-                        {theme}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
+              <div>
+                <label htmlFor="shop-visual" className="block text-xs font-semibold text-ink-muted mb-1.5">
+                  {t.admin.shopVisual}
+                </label>
+                <select
+                  id="shop-visual"
+                  value={form.visual ?? 'caftan-atelier'}
+                  onChange={(e) => setForm({ ...form, visual: e.target.value as ArtworkTheme })}
+                  className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                >
+                  {ARTWORK_THEMES.map((theme) => (
+                    <option key={theme} value={theme}>
+                      {theme}
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
           </div>
 
+          {/* Shop Products Editor (Supabase) */}
+          {isSupabaseConfigured && (
+            <div className="space-y-4 pt-4 border-t border-border-hairline">
+              <div className="flex items-center justify-between gap-4">
+                <h3 className="text-sm font-semibold text-ink">{t.admin.shopProductsSection}</h3>
+                <button
+                  type="button"
+                  onClick={handleAddProduct}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-semibold text-ink bg-surface-elevated border border-border-hairline rounded-md hover:bg-surface-muted transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t.admin.addProduct}</span>
+                </button>
+              </div>
+
+              {shopProducts.map((product, index) => (
+                <div
+                  key={product.id ?? `shop-prod-${index}`}
+                  className="p-4 rounded-lg bg-canvas border border-border-hairline space-y-3"
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-ink-muted mb-1">
+                        {t.admin.productNameFr}
+                      </label>
+                      <input
+                        type="text"
+                        value={product.nameFr}
+                        onChange={(e) =>
+                          handleUpdateProduct(index, { nameFr: e.target.value })
+                        }
+                        className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-ink-muted mb-1">
+                        {t.admin.productNameAr}
+                      </label>
+                      <input
+                        type="text"
+                        dir="rtl"
+                        value={product.nameAr}
+                        onChange={(e) =>
+                          handleUpdateProduct(index, { nameAr: e.target.value })
+                        }
+                        className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-ink-muted mb-1">
+                        {t.admin.productPriceMad}
+                      </label>
+                      <input
+                        type="number"
+                        dir="ltr"
+                        min={0}
+                        value={product.priceMad ?? ''}
+                        onChange={(e) =>
+                          handleUpdateProduct(index, {
+                            priceMad: e.target.value ? Number(e.target.value) : undefined,
+                          })
+                        }
+                        className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none tabular-nums"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-ink-muted mb-1">
+                        {t.admin.productDescFr}
+                      </label>
+                      <input
+                        type="text"
+                        value={product.descriptionFr ?? ''}
+                        onChange={(e) =>
+                          handleUpdateProduct(index, { descriptionFr: e.target.value })
+                        }
+                        className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-ink-muted mb-1">
+                        {t.admin.productDescAr}
+                      </label>
+                      <input
+                        type="text"
+                        dir="rtl"
+                        value={product.descriptionAr ?? ''}
+                        onChange={(e) =>
+                          handleUpdateProduct(index, { descriptionAr: e.target.value })
+                        }
+                        className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-ink-muted mb-1">
+                        {t.admin.productImageUrl}
+                      </label>
+                      <input
+                        type="url"
+                        dir="ltr"
+                        value={product.imageUrl ?? ''}
+                        onChange={(e) =>
+                          handleUpdateProduct(index, { imageUrl: e.target.value })
+                        }
+                        placeholder="https://..."
+                        className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveProduct(index)}
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-medium text-live-red hover:bg-live-red-soft rounded-md transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{t.admin.removeProduct}</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="space-y-3 pt-4 border-t border-border-hairline">
             {!isSupabaseConfigured && (
-              <>
-                <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-ink">
-                  <input
-                    type="checkbox"
-                    checked={form.writtenAuthorizationConfirmed}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        writtenAuthorizationConfirmed: e.target.checked,
-                        isActive: e.target.checked ? form.isActive : false,
-                      })
-                    }
-                    className="w-4 h-4 accent-whatsapp"
-                  />
-                  <span>{t.admin.shopAuthorization}</span>
-                </label>
-
-                <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-ink">
-                  <input
-                    type="checkbox"
-                    checked={form.isActive}
-                    onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                    className="w-4 h-4 accent-whatsapp"
-                  />
-                  <span>{t.admin.shopActive}</span>
-                </label>
-              </>
+              <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-ink">
+                <input
+                  type="checkbox"
+                  checked={form.writtenAuthorizationConfirmed}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      writtenAuthorizationConfirmed: e.target.checked,
+                      isActive: e.target.checked ? form.isActive : false,
+                    })
+                  }
+                  className="w-4 h-4 accent-whatsapp"
+                />
+                <span>{t.admin.shopAuthorization}</span>
+              </label>
             )}
+
+            <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={form.isActive}
+                onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                className="w-4 h-4 accent-whatsapp"
+              />
+              <span>{t.admin.shopActive}</span>
+            </label>
 
             <label className="flex items-center gap-3 min-h-[44px] cursor-pointer text-sm text-ink">
               <input
@@ -519,7 +903,8 @@ export function AdminShopsPage() {
             </button>
             <button
               type="submit"
-              className="min-h-[44px] px-5 py-2 text-sm font-semibold text-canvas bg-ink hover:bg-ink/90 rounded-md transition-colors"
+              disabled={saving}
+              className="min-h-[44px] px-5 py-2 text-sm font-semibold text-canvas bg-ink hover:bg-ink/90 disabled:opacity-60 rounded-md transition-colors"
             >
               {t.admin.save}
             </button>
@@ -552,18 +937,29 @@ export function AdminShopsPage() {
                 return (
                   <tr key={shop.id} className="hover:bg-surface-elevated/50">
                     <td className="py-3.5 px-4 font-medium text-ink">
-                      <div className="flex items-center gap-1.5">
-                        <span>{shop.name}</span>
-                        {shop.isVerified && (
-                          <BadgeCheck
-                            className="w-4 h-4 text-whatsapp shrink-0"
-                            aria-label={t.liveDetail.verifiedShop}
+                      <div className="flex items-center gap-2.5">
+                        {shop.logoUrl && (
+                          <img
+                            src={shop.logoUrl}
+                            alt=""
+                            className="w-8 h-8 rounded object-cover border border-border-hairline shrink-0"
                           />
                         )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span>{shop.name}</span>
+                            {shop.isVerified && (
+                              <BadgeCheck
+                                className="w-4 h-4 text-whatsapp shrink-0"
+                                aria-label={t.liveDetail.verifiedShop}
+                              />
+                            )}
+                          </div>
+                          <span className="text-xs text-ink-muted tabular-nums" dir="ltr">
+                            {shop.whatsappNumber}
+                          </span>
+                        </div>
                       </div>
-                      <span className="text-xs text-ink-muted tabular-nums" dir="ltr">
-                        {shop.whatsappNumber}
-                      </span>
                     </td>
                     <td className="py-3.5 px-4 text-ink-muted">{t.cities[shop.city]}</td>
                     <td className="py-3.5 px-4 text-ink-muted">
@@ -576,7 +972,11 @@ export function AdminShopsPage() {
                         </div>
                         {isSupabaseConfigured && sbMeta ? (
                           <div className="text-ink-muted tabular-nums">
-                            {t.admin.livesCountLabel}: {sbMeta.liveIds.length}
+                            {t.admin.livesCountLabel}: {sbMeta.liveIds.length} ·{' '}
+                            {t.shopsPage.productsCount.replace(
+                              '{count}',
+                              String(sbMeta.products.length)
+                            )}
                           </div>
                         ) : (
                           <div className="text-ink-muted">
@@ -589,6 +989,13 @@ export function AdminShopsPage() {
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="flex items-center justify-end gap-2">
+                        <Link
+                          to={`/boutiques/${shop.slug}`}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-medium text-ink-muted bg-canvas border border-border-hairline rounded-md hover:text-ink hover:bg-surface-muted transition-colors whitespace-nowrap"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{t.shopsPage.viewShop}</span>
+                        </Link>
                         <button
                           type="button"
                           onClick={() => startEdit(shop)}
