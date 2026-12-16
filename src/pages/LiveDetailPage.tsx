@@ -216,6 +216,7 @@ export function LiveDetailPage() {
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-5 rounded-xl overflow-hidden border border-border-hairline bg-surface">
           <ArtworkPreview
+            imageUrl={live.imageUrl}
             theme={live.visual ?? shop.visual}
             category={live.category}
             title={title}
