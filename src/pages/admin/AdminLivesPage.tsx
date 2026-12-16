@@ -13,8 +13,11 @@ import { useLanguage } from '../../context/LanguageContext';
 import {
   createSupabaseLive,
   deleteSupabaseLive,
+  fetchSupabaseBoutiques,
+  fetchSupabaseProductsByLiveId,
   fetchVerifiedSupabaseLives,
   isSupabaseConfigured,
+  replaceSupabaseLiveProducts,
   updateSupabaseLive,
 } from '../../lib/supabase';
 import type {
@@ -34,6 +37,7 @@ import {
   toCasablancaDateTimeInput,
 } from '../../utils/date';
 import { getLocalizedText } from '../../utils/i18n';
+import { shopSlugFromName } from '../../utils/slug';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LivePreviewModal } from '../../components/LivePreviewModal';
@@ -88,6 +92,7 @@ export function AdminLivesPage() {
   const [sbBoutiqueName, setSbBoutiqueName] = useState('');
   const [sbWhatsapp, setSbWhatsapp] = useState('2126');
 
+  const [sbKnownBoutiques, setSbKnownBoutiques] = useState<Shop[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<LiveEvent | null>(null);
@@ -95,11 +100,14 @@ export function AdminLivesPage() {
   useEffect(() => {
     let active = true;
     if (isSupabaseConfigured) {
-      fetchVerifiedSupabaseLives().then((sbFeed) => {
-        if (!active) return;
-        setLives(sbFeed.lives);
-        setShops(sbFeed.shops);
-      });
+      Promise.all([fetchVerifiedSupabaseLives(), fetchSupabaseBoutiques()]).then(
+        ([sbFeed, sbBoutiques]) => {
+          if (!active) return;
+          setLives(sbFeed.lives);
+          setShops(sbFeed.shops);
+          setSbKnownBoutiques(sbBoutiques.boutiques.map((b) => b.shop));
+        }
+      );
     } else {
       Promise.all([
         service.getLives({ includeInactiveShops: true }),
@@ -137,7 +145,9 @@ export function AdminLivesPage() {
   };
 
   const startEdit = async (live: LiveEvent) => {
-    const liveProducts = isSupabaseConfigured ? [] : await service.getProductsByLiveId(live.id);
+    const liveProducts = isSupabaseConfigured
+      ? (await fetchSupabaseProductsByLiveId(live.id)).products
+      : await service.getProductsByLiveId(live.id);
     const liveShop = shopsMap.get(live.shopId);
     setEditingId(live.id);
     setSbBoutiqueName(liveShop?.name ?? '');
@@ -164,11 +174,14 @@ export function AdminLivesPage() {
       liveProducts.map((p) => ({
         id: p.id,
         liveId: p.liveId,
+        shopId: p.shopId,
+        boutiqueName: p.boutiqueName,
         nameFr: p.nameFr,
         nameAr: p.nameAr,
         descriptionFr: p.descriptionFr ?? '',
         descriptionAr: p.descriptionAr ?? '',
         priceMad: p.priceMad,
+        imageUrl: p.imageUrl ?? '',
         visual: p.visual,
         displayOrder: p.displayOrder,
       }))
@@ -242,10 +255,29 @@ export function AdminLivesPage() {
       durationMinutes: Math.max(15, Number(form.durationMinutes) || 45),
     };
 
+    const validProducts = products
+      .filter((p) => p.nameFr.trim().length > 0)
+      .map((p, idx) => ({
+        ...p,
+        nameFr: p.nameFr.trim(),
+        nameAr: p.nameAr.trim(),
+        descriptionFr: p.descriptionFr?.trim() || undefined,
+        descriptionAr: p.descriptionAr?.trim() || undefined,
+        priceMad:
+          p.priceMad !== undefined && !Number.isNaN(Number(p.priceMad)) && Number(p.priceMad) > 0
+            ? Number(p.priceMad)
+            : undefined,
+        imageUrl: p.imageUrl?.trim() || undefined,
+        displayOrder: idx + 1,
+      }));
+
     if (isSupabaseConfigured) {
+      const boutiqueName = sbBoutiqueName.trim();
+      let savedLiveId = editingId ?? '';
+
       if (editingId) {
         const { error } = await updateSupabaseLive(editingId, {
-          boutique_name: sbBoutiqueName.trim(),
+          boutique_name: boutiqueName,
           title_fr: payload.titleFr,
           title_ar: payload.titleAr || payload.titleFr,
           city: payload.city,
@@ -261,8 +293,8 @@ export function AdminLivesPage() {
           return;
         }
       } else {
-        const { error } = await createSupabaseLive({
-          boutique_name: sbBoutiqueName.trim(),
+        const { live: createdLive, error } = await createSupabaseLive({
+          boutique_name: boutiqueName,
           city: payload.city,
           category: payload.category,
           title_fr: payload.titleFr,
@@ -277,6 +309,24 @@ export function AdminLivesPage() {
           setErrorMsg(error);
           return;
         }
+        savedLiveId = createdLive?.id ?? '';
+      }
+
+      if (savedLiveId && (validProducts.length > 0 || Boolean(editingId))) {
+        const prodRes = await replaceSupabaseLiveProducts(
+          savedLiveId,
+          shopSlugFromName(boutiqueName),
+          boutiqueName,
+          validProducts
+        );
+        if (prodRes.error) {
+          setErrorMsg(prodRes.error);
+          return;
+        }
+        if (prodRes.tableMissing && validProducts.length > 0) {
+          setErrorMsg(t.admin.sqlSetupDesc);
+          return;
+        }
       }
 
       notifyChange();
@@ -285,21 +335,6 @@ export function AdminLivesPage() {
       setFeedback(t.admin.savedFeedback);
       return;
     }
-
-    const validProducts = products
-      .filter((p) => p.nameFr.trim().length > 0)
-      .map((p, idx) => ({
-        ...p,
-        nameFr: p.nameFr.trim(),
-        nameAr: p.nameAr.trim(),
-        descriptionFr: p.descriptionFr?.trim() || undefined,
-        descriptionAr: p.descriptionAr?.trim() || undefined,
-        priceMad:
-          p.priceMad !== undefined && !Number.isNaN(Number(p.priceMad)) && Number(p.priceMad) > 0
-            ? Number(p.priceMad)
-            : undefined,
-        displayOrder: idx + 1,
-      }));
 
     let savedLive: LiveEvent;
     if (editingId) {
@@ -378,15 +413,6 @@ export function AdminLivesPage() {
         </div>
       )}
 
-      {!showForm && errorMsg && (
-        <div
-          role="alert"
-          className="p-3.5 rounded-md bg-live-red-soft border border-live-red/30 text-sm font-medium text-live-red"
-        >
-          {errorMsg}
-        </div>
-      )}
-
       <PendingModerationSection />
 
       {showForm && (
@@ -428,12 +454,32 @@ export function AdminLivesPage() {
                   <input
                     id="live-sb-boutique"
                     type="text"
+                    list="sb-boutiques-datalist"
                     required
                     value={sbBoutiqueName}
-                    onChange={(e) => setSbBoutiqueName(e.target.value)}
+                    onChange={(e) => {
+                      const nextName = e.target.value;
+                      setSbBoutiqueName(nextName);
+                      const matched = sbKnownBoutiques.find(
+                        (b) => b.name.trim().toLowerCase() === nextName.trim().toLowerCase()
+                      );
+                      if (matched) {
+                        if (matched.whatsappNumber) setSbWhatsapp(matched.whatsappNumber);
+                        setForm((prev) => ({
+                          ...prev,
+                          city: matched.city,
+                          category: matched.primaryCategory,
+                        }));
+                      }
+                    }}
                     placeholder="Maison Dar Zellige"
                     className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
                   />
+                  <datalist id="sb-boutiques-datalist">
+                    {sbKnownBoutiques.map((b) => (
+                      <option key={b.id} value={b.name} />
+                    ))}
+                  </datalist>
                 </div>
                 <div>
                   <label htmlFor="live-sb-whatsapp" className="block text-xs font-semibold text-ink-muted mb-1.5">
@@ -745,7 +791,7 @@ export function AdminLivesPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-ink-muted mb-1">
                       {t.admin.productDescFr}
@@ -770,6 +816,21 @@ export function AdminLivesPage() {
                       onChange={(e) =>
                         handleUpdateProduct(index, { descriptionAr: e.target.value })
                       }
+                      className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-ink-muted mb-1">
+                      {t.admin.productImageUrl}
+                    </label>
+                    <input
+                      type="url"
+                      dir="ltr"
+                      value={product.imageUrl ?? ''}
+                      onChange={(e) =>
+                        handleUpdateProduct(index, { imageUrl: e.target.value })
+                      }
+                      placeholder="https://..."
                       className="w-full min-h-[44px] px-3 py-2 text-sm bg-surface border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
                     />
                   </div>
@@ -810,63 +871,78 @@ export function AdminLivesPage() {
         </form>
       )}
 
+      {!showForm && errorMsg && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-md bg-live-red-soft border border-live-red/30 text-sm font-medium text-live-red"
+        >
+          {errorMsg}
+        </div>
+      )}
+
       {/* Lives Table */}
       <div className="bg-surface border border-border-hairline rounded-xl overflow-x-auto">
-        <table className="w-full text-start border-collapse">
-          <thead>
-            <tr className="border-b border-border-hairline text-xs font-semibold text-ink-muted bg-surface-elevated">
-              <th className="py-3.5 px-4 text-start">{t.admin.liveTitleFr}</th>
-              <th className="py-3.5 px-4 text-start">{t.admin.liveShop}</th>
-              <th className="py-3.5 px-4 text-start">{t.programme.dateLabel}</th>
-              <th className="py-3.5 px-4 text-start">{t.admin.statusCol}</th>
-              <th className="py-3.5 px-4 text-end">{t.admin.actionsCol}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border-hairline text-sm">
-            {lives.map((live) => {
-              const shop = shopsMap.get(live.shopId);
-              const title = getLocalizedText(live.titleFr, live.titleAr, lang);
-              return (
-                <tr key={live.id} className="hover:bg-surface-elevated/50">
-                  <td className="py-3.5 px-4">
-                    <div className="font-medium text-ink">{title}</div>
-                    <div className="text-xs text-ink-muted">
-                      {t.platforms[live.platform]} · {t.cities[live.city]} ·{' '}
-                      {t.categories[live.category]}
-                    </div>
-                  </td>
-                  <td className="py-3.5 px-4 text-ink-muted">{shop?.name ?? '—'}</td>
-                  <td className="py-3.5 px-4 text-ink-muted tabular-nums whitespace-nowrap">
-                    {formatCasablancaDateTime(live.startsAt, lang)}
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <StatusBadge status={live.status} startsAt={live.startsAt} />
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => startEdit(live)}
-                        className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-medium text-ink bg-canvas border border-border-hairline rounded-md hover:bg-surface-muted transition-colors whitespace-nowrap"
-                      >
-                        <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>{t.admin.edit}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(live)}
-                        className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-medium text-live-red bg-live-red-soft border border-live-red/25 rounded-md hover:bg-live-red/20 transition-colors whitespace-nowrap"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>{t.admin.delete}</span>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        {lives.length === 0 ? (
+          <div className="p-8 text-center text-sm text-ink-muted">
+            {t.admin.supabaseLivesEmpty}
+          </div>
+        ) : (
+          <table className="w-full text-start border-collapse">
+            <thead>
+              <tr className="border-b border-border-hairline text-xs font-semibold text-ink-muted bg-surface-elevated">
+                <th className="py-3.5 px-4 text-start">{t.admin.liveTitleFr}</th>
+                <th className="py-3.5 px-4 text-start">{t.admin.liveShop}</th>
+                <th className="py-3.5 px-4 text-start">{t.programme.dateLabel}</th>
+                <th className="py-3.5 px-4 text-start">{t.admin.statusCol}</th>
+                <th className="py-3.5 px-4 text-end">{t.admin.actionsCol}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border-hairline text-sm">
+              {lives.map((live) => {
+                const shop = shopsMap.get(live.shopId);
+                const title = getLocalizedText(live.titleFr, live.titleAr, lang);
+                return (
+                  <tr key={live.id} className="hover:bg-surface-elevated/50">
+                    <td className="py-3.5 px-4">
+                      <div className="font-medium text-ink">{title}</div>
+                      <div className="text-xs text-ink-muted">
+                        {t.platforms[live.platform]} · {t.cities[live.city]} ·{' '}
+                        {t.categories[live.category]}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 text-ink-muted">{shop?.name ?? '—'}</td>
+                    <td className="py-3.5 px-4 text-ink-muted tabular-nums whitespace-nowrap">
+                      {formatCasablancaDateTime(live.startsAt, lang)}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <StatusBadge status={live.status} startsAt={live.startsAt} />
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(live)}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-medium text-ink bg-canvas border border-border-hairline rounded-md hover:bg-surface-muted transition-colors whitespace-nowrap"
+                        >
+                          <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{t.admin.edit}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(live)}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-medium text-live-red bg-live-red-soft border border-live-red/25 rounded-md hover:bg-live-red/20 transition-colors whitespace-nowrap"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{t.admin.delete}</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </div>
 
       <LivePreviewModal
