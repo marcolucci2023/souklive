@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react';
 import type { ArtworkTheme, Category } from '../types';
 
 interface ArtworkPreviewProps {
+  imageUrl?: string;
   theme?: ArtworkTheme;
   category?: Category;
   title?: string;
@@ -94,12 +96,22 @@ function defaultThemeForCategory(category: Category): ArtworkTheme {
 }
 
 export function ArtworkPreview({
+  imageUrl,
   theme,
   category = 'Mode & Caftans',
   title = '',
   aspect = 'card',
   className = '',
 }: ArtworkPreviewProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const cleanImageUrl = imageUrl?.trim() || '';
+  const hasHttpImage =
+    cleanImageUrl.startsWith('https://') || cleanImageUrl.startsWith('http://');
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [cleanImageUrl]);
+
   const resolvedTheme: ArtworkTheme = theme ?? defaultThemeForCategory(category);
   const palette = THEME_PALETTES[resolvedTheme] ?? THEME_PALETTES['caftan-atelier'];
 
@@ -109,6 +121,22 @@ export function ArtworkPreview({
       : aspect === 'square'
         ? 'aspect-square'
         : 'aspect-[16/9]';
+
+  if (hasHttpImage && !imgFailed) {
+    return (
+      <div
+        className={`relative overflow-hidden select-none bg-surface-muted ${aspectClass} ${className}`}
+      >
+        <img
+          src={cleanImageUrl}
+          alt={title || resolvedTheme}
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-cover"
+        />
+      </div>
+    );
+  }
 
   return (
     <div
