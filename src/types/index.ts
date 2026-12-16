@@ -77,6 +77,7 @@ export interface LiveEvent {
   durationMinutes: number;
   status: LiveStatus;
   interestCount: number;
+  imageUrl?: string;
   visual?: ArtworkTheme;
   featured: boolean;
   isVerified?: boolean;
@@ -124,6 +125,7 @@ export interface LiveProposalInput {
   category: Category;
   platform: Platform;
   liveUrl: string;
+  imageUrl?: string;
   whatsappNumber: string;
   startsAt: string;
   titleFr: string;
@@ -138,6 +140,7 @@ export interface PendingLiveItem {
   category: string;
   platform: Platform;
   liveUrl: string;
+  imageUrl?: string;
   whatsappNumber: string;
   startsAt: string;
   titleFr: string;
@@ -155,6 +158,7 @@ export interface SupabaseLiveRow {
   title_ar: string | null;
   platform: string | null;
   live_url: string | null;
+  image_url?: string | null;
   whatsapp_number: string | null;
   start_time: string | null;
   is_live: boolean | null;
