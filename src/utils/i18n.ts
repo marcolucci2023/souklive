@@ -342,6 +342,14 @@ export const TRANSLATIONS = {
         'Les tables optionnelles « shops » et « products » ne sont pas encore créées dans votre projet Supabase. Exécutez ce script une seule fois dans Supabase SQL Editor pour sauvegarder les images, grands titres et produits.',
       copySql: 'Copier le SQL',
       sqlCopied: 'SQL copié !',
+      uploadBtn: 'Importer',
+      uploadingBtn: 'Envoi…',
+      clearPhoto: 'Retirer la photo',
+      uploadTypeError: 'Veuillez sélectionner une image (JPG, PNG, WebP).',
+      uploadSizeError: 'Image trop lourde (max 12 Mo).',
+      storageMissingError:
+        'Bucket Storage « souklive-media » non activé dans Supabase. Exécutez le SQL Storage une seule fois dans Supabase ou collez un lien HTTPS.',
+      copyStorageSql: 'Copier SQL Storage',
     },
     proposeLive: {
       headerCta: 'Proposer mon Live',
@@ -363,6 +371,9 @@ export const TRANSLATIONS = {
       titlePlaceholder: 'ex: -50% déstockage collection été',
       imageUrlLabel: 'Lien d’une photo ou affiche (optionnel)',
       imageUrlPlaceholder: 'https://.../photo-live.jpg',
+      uploadBtn: 'Importer',
+      uploadingBtn: 'Envoi…',
+      uploadHint: 'Collez un lien d’image ou importez une photo depuis votre appareil.',
       cndpLabel:
         'Je confirme que ces informations et ce numéro sont destinés à un usage commercial public.',
       submitCta: 'Soumettre mon Live',
@@ -707,6 +718,14 @@ export const TRANSLATIONS = {
         'الجدولان الإضافيان shops و products غير منشأين بعد في قاعدة Supabase. نفّذ هذا السكريبت مرة واحدة في Supabase SQL Editor لحفظ الصور والعناوين والمنتجات.',
       copySql: 'نسخ SQL',
       sqlCopied: 'تم النسخ!',
+      uploadBtn: 'رفع صورة',
+      uploadingBtn: 'جاري الرفع…',
+      clearPhoto: 'إزالة الصورة',
+      uploadTypeError: 'يرجى اختيار صورة صالحة (JPG، PNG، WebP).',
+      uploadSizeError: 'حجم الصورة كبير جداً (الحد الأقصى 12 ميغابايت).',
+      storageMissingError:
+        'مخزن الصور « souklive-media » غير مفعل بعد في Supabase. نفّذ كود SQL للتخزين مرة واحدة في Supabase أو ألصق رابطاً مباشراً.',
+      copyStorageSql: 'نسخ SQL التخزين',
     },
     proposeLive: {
       headerCta: 'اقترح بثك المباشر',
@@ -728,6 +747,9 @@ export const TRANSLATIONS = {
       titlePlaceholder: 'مثال: تخفيض -50% نهاية الموسم',
       imageUrlLabel: 'رابط صورة أو ملصق البث (اختياري)',
       imageUrlPlaceholder: 'https://.../photo-live.jpg',
+      uploadBtn: 'رفع صورة',
+      uploadingBtn: 'جاري الرفع…',
+      uploadHint: 'ألصق رابط صورة أو ارفع صورة مباشرة من جهازك.',
       cndpLabel:
         'أؤكد أن هذه المعلومات وهذا الرقم مخصصان للاستخدام التجاري العام.',
       submitCta: 'إرسال المقترح',
