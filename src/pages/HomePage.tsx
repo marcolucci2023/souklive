@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock, Play, Plus, RotateCcw, Search } from 'lucide-react';
+import { Clock, Play, Plus, RotateCcw, Search, Store } from 'lucide-react';
 import { CATEGORIES, CITIES, PLATFORMS } from '../config';
 import { useAuth } from '../context/AuthContext';
 import { useDataService } from '../context/DataContext';
@@ -99,6 +99,13 @@ export function HomePage() {
                 <span>{t.admin.quickCreateLive}</span>
               </Link>
             )}
+            <Link
+              to="/boutiques"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 text-sm font-semibold text-canvas bg-ink hover:bg-ink/90 rounded-md transition-colors whitespace-nowrap"
+            >
+              <Store className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t.nav.shops}</span>
+            </Link>
             <a
               href="#fonctionnement"
               className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 text-sm font-medium text-ink-muted hover:text-ink bg-surface border border-border-hairline rounded-md transition-colors whitespace-nowrap"
