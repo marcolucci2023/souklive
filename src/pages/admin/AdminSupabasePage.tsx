@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useDataService } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { PendingModerationSection } from '../../components/PendingModerationSection';
+import { ImageUploadField } from '../../components/ImageUploadField';
 
 export function AdminSupabasePage() {
   const { t } = useLanguage();
@@ -284,20 +285,16 @@ export function AdminSupabasePage() {
             />
           </div>
 
-          <div>
-            <label htmlFor="quick-image-url" className="block text-xs font-semibold text-ink-muted mb-1.5">
-              {t.admin.liveImageUrl}
-            </label>
-            <input
-              id="quick-image-url"
-              type="url"
-              dir="ltr"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="https://.../photo-live.jpg"
-              className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink placeholder:text-ink-muted/60 focus:border-ink/40 focus:outline-none"
-            />
-          </div>
+          <ImageUploadField
+            id="quick-image-url"
+            label={t.admin.liveImageUrl}
+            hint={t.admin.liveImageHint}
+            value={imageUrl}
+            onChange={setImageUrl}
+            folder="lives"
+            placeholder="https://.../photo-live.jpg"
+            showAdminSqlHelper
+          />
 
           <div>
             <label htmlFor="quick-start" className="block text-xs font-semibold text-ink-muted mb-1.5">
