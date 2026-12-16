@@ -8,11 +8,15 @@ import type {
   LiveStatus,
   PendingLiveItem,
   Platform,
+  Product,
+  ProductInput,
   Shop,
   SupabaseLiveRow,
+  SupabaseProductRow,
+  SupabaseShopRow,
 } from '../types';
 import { cleanWhatsAppNumber } from '../utils/whatsapp';
-import { slugify } from '../utils/slug';
+import { shopSlugFromName, slugify } from '../utils/slug';
 
 const supabaseUrl =
   (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || '';
@@ -29,6 +33,66 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
       },
     })
   : null;
+
+export const SUPABASE_ENRICHED_SHOPS_SQL = `-- À exécuter une seule fois dans Supabase SQL Editor pour activer les bannières, logos, grands titres et produits :
+create table if not exists public.shops (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  slug text not null unique,
+  headline_fr text default '',
+  headline_ar text default '',
+  description_fr text default '',
+  description_ar text default '',
+  city text default 'Casablanca',
+  primary_category text default 'Mode & Caftans',
+  whatsapp_number text default '',
+  banner_url text default '',
+  logo_url text default '',
+  tiktok_url text default '',
+  instagram_url text default '',
+  facebook_url text default '',
+  youtube_url text default '',
+  is_verified boolean default true,
+  is_active boolean default true,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+create table if not exists public.products (
+  id uuid primary key default gen_random_uuid(),
+  boutique_name text not null,
+  shop_slug text not null,
+  live_id text,
+  name_fr text not null,
+  name_ar text default '',
+  description_fr text default '',
+  description_ar text default '',
+  price_mad numeric,
+  image_url text default '',
+  display_order integer default 1,
+  created_at timestamptz default now()
+);
+
+alter table public.shops enable row level security;
+alter table public.products enable row level security;
+
+create policy "Public read active shops" on public.shops for select using (true);
+create policy "Admin manage shops" on public.shops for all to authenticated using (true) with check (true);
+create policy "Public read products" on public.products for select using (true);
+create policy "Admin manage products" on public.products for all to authenticated using (true) with check (true);`;
+
+function isMissingTableError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const code = error.code ?? '';
+  const msg = (error.message ?? '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    msg.includes('does not exist') ||
+    msg.includes('could not find the table') ||
+    msg.includes('schema cache')
+  );
+}
 
 function normalizePlatform(raw: string | null | undefined): Platform {
   const value = (raw ?? '').trim().toLowerCase();
@@ -103,6 +167,85 @@ function inferLiveStatus(startTimeIso: string, isLiveFlag: boolean | null): Live
   return 'scheduled';
 }
 
+function mapSupabaseShopRowToShop(row: SupabaseShopRow): Shop {
+  const category = normalizeCategory(row.primary_category);
+  const city = normalizeCity(row.city);
+  const name = row.name?.trim() || 'Boutique SoukLive';
+  const slug = row.slug?.trim() || shopSlugFromName(name, String(row.id));
+  const createdAt = row.created_at || new Date().toISOString();
+  const updatedAt = row.updated_at || createdAt;
+  const isVerified = row.is_verified !== false;
+  const isActive = row.is_active !== false;
+
+  return {
+    id: `sb-shop-rec-${row.id}`,
+    name,
+    slug,
+    headlineFr: row.headline_fr?.trim() || undefined,
+    headlineAr: row.headline_ar?.trim() || undefined,
+    descriptionFr: row.description_fr?.trim() || `${name} — ${category} (${city})`,
+    descriptionAr: row.description_ar?.trim() || `${name} — ${city}`,
+    city,
+    primaryCategory: category,
+    whatsappNumber: row.whatsapp_number?.trim() || '',
+    bannerUrl: row.banner_url?.trim() || undefined,
+    logoUrl: row.logo_url?.trim() || undefined,
+    tiktokUrl: row.tiktok_url?.trim() || undefined,
+    instagramUrl: row.instagram_url?.trim() || undefined,
+    facebookUrl: row.facebook_url?.trim() || undefined,
+    youtubeUrl: row.youtube_url?.trim() || undefined,
+    visual: categoryDefaultVisual(category),
+    isVerified,
+    writtenAuthorizationConfirmed: isVerified,
+    isActive,
+    createdAt,
+    updatedAt,
+  };
+}
+
+function mapSupabaseProductRow(row: SupabaseProductRow): Product {
+  return {
+    id: String(row.id),
+    liveId: row.live_id ? String(row.live_id) : '',
+    shopId: row.shop_slug ? `sb-shop-${row.shop_slug}` : undefined,
+    boutiqueName: row.boutique_name?.trim() || undefined,
+    nameFr: row.name_fr?.trim() || 'Produit',
+    nameAr: row.name_ar?.trim() || row.name_fr?.trim() || 'منتج',
+    descriptionFr: row.description_fr?.trim() || undefined,
+    descriptionAr: row.description_ar?.trim() || undefined,
+    priceMad:
+      row.price_mad !== null && row.price_mad !== undefined && !Number.isNaN(Number(row.price_mad))
+        ? Number(row.price_mad)
+        : undefined,
+    imageUrl: row.image_url?.trim() || undefined,
+    displayOrder: Number(row.display_order ?? 1),
+  };
+}
+
+function mergeShopDetails(base: Shop, enriched?: Shop): Shop {
+  if (!enriched) return base;
+  return {
+    ...base,
+    name: enriched.name || base.name,
+    slug: enriched.slug || base.slug,
+    headlineFr: enriched.headlineFr ?? base.headlineFr,
+    headlineAr: enriched.headlineAr ?? base.headlineAr,
+    descriptionFr: enriched.descriptionFr || base.descriptionFr,
+    descriptionAr: enriched.descriptionAr || base.descriptionAr,
+    city: enriched.city || base.city,
+    primaryCategory: enriched.primaryCategory || base.primaryCategory,
+    whatsappNumber: enriched.whatsappNumber || base.whatsappNumber,
+    bannerUrl: enriched.bannerUrl ?? base.bannerUrl,
+    logoUrl: enriched.logoUrl ?? base.logoUrl,
+    tiktokUrl: enriched.tiktokUrl ?? base.tiktokUrl,
+    instagramUrl: enriched.instagramUrl ?? base.instagramUrl,
+    facebookUrl: enriched.facebookUrl ?? base.facebookUrl,
+    youtubeUrl: enriched.youtubeUrl ?? base.youtubeUrl,
+    isVerified: enriched.isVerified,
+    isActive: enriched.isActive,
+  };
+}
+
 export function mapSupabaseRowToLiveAndShop(row: SupabaseLiveRow): {
   live: LiveEvent;
   shop: Shop;
@@ -114,15 +257,17 @@ export function mapSupabaseRowToLiveAndShop(row: SupabaseLiveRow): {
   const startsAt = row.start_time || new Date().toISOString();
   const createdAt = row.created_at || startsAt;
   const shopName = row.boutique_name?.trim() || 'Boutique SoukLive';
-  const shopId = `sb-shop-${rowId}`;
+  const canonicalSlug = shopSlugFromName(shopName, rowId);
+  const shopId = `sb-shop-${canonicalSlug}`;
   const titleFr = row.title_fr?.trim() || shopName;
   const titleAr = row.title_ar?.trim() || titleFr;
   const visual = categoryDefaultVisual(category);
+  const liveSlugBase = slugify(titleFr) || 'live';
 
   const shop: Shop = {
     id: shopId,
     name: shopName,
-    slug: slugify(`${shopName}-${rowId.slice(0, 6)}`),
+    slug: canonicalSlug,
     descriptionFr: `${shopName} — ${category} (${city})`,
     descriptionAr: `${shopName} — ${city}`,
     city,
@@ -139,7 +284,7 @@ export function mapSupabaseRowToLiveAndShop(row: SupabaseLiveRow): {
   const live: LiveEvent = {
     id: rowId,
     shopId,
-    slug: slugify(`${titleFr}-${rowId.slice(0, 6)}`),
+    slug: `${liveSlugBase}-${slugify(rowId) || rowId}`.slice(0, 80),
     titleFr,
     titleAr,
     descriptionFr: '',
@@ -162,6 +307,50 @@ export function mapSupabaseRowToLiveAndShop(row: SupabaseLiveRow): {
   return { live, shop };
 }
 
+async function fetchSafeSupabaseShopsTable(): Promise<{
+  shops: Shop[];
+  tableExists: boolean;
+  error: string | null;
+}> {
+  if (!supabase) return { shops: [], tableExists: false, error: null };
+  const { data, error } = await supabase
+    .from('shops')
+    .select('*')
+    .order('name', { ascending: true });
+
+  if (error) {
+    if (isMissingTableError(error)) {
+      return { shops: [], tableExists: false, error: null };
+    }
+    return { shops: [], tableExists: true, error: error.message };
+  }
+
+  const shops = ((data ?? []) as SupabaseShopRow[]).map(mapSupabaseShopRowToShop);
+  return { shops, tableExists: true, error: null };
+}
+
+export async function fetchSafeSupabaseProductsTable(): Promise<{
+  products: Product[];
+  tableExists: boolean;
+  error: string | null;
+}> {
+  if (!supabase) return { products: [], tableExists: false, error: null };
+  const { data, error } = await supabase
+    .from('products')
+    .select('*')
+    .order('display_order', { ascending: true });
+
+  if (error) {
+    if (isMissingTableError(error)) {
+      return { products: [], tableExists: false, error: null };
+    }
+    return { products: [], tableExists: true, error: error.message };
+  }
+
+  const products = ((data ?? []) as SupabaseProductRow[]).map(mapSupabaseProductRow);
+  return { products, tableExists: true, error: null };
+}
+
 /**
  * Lecture publique strictement filtrée sur is_verified = true (aucun cookie, aucune IP).
  */
@@ -170,24 +359,123 @@ export async function fetchVerifiedSupabaseLives(): Promise<{
   shops: Shop[];
 }> {
   if (!supabase) return { lives: [], shops: [] };
-  const { data, error } = await supabase
-    .from('lives')
-    .select('*')
-    .eq('is_verified', true)
-    .order('start_time', { ascending: true });
+  const [livesRes, shopsRes] = await Promise.all([
+    supabase
+      .from('lives')
+      .select('*')
+      .eq('is_verified', true)
+      .order('start_time', { ascending: true }),
+    fetchSafeSupabaseShopsTable(),
+  ]);
 
-  if (error || !data) {
+  if (livesRes.error || !livesRes.data) {
     return { lives: [], shops: [] };
+  }
+
+  const enrichedBySlug = new Map<string, Shop>();
+  const enrichedByName = new Map<string, Shop>();
+  for (const s of shopsRes.shops) {
+    enrichedBySlug.set(s.slug, s);
+    enrichedByName.set(s.name.trim().toLowerCase(), s);
   }
 
   const lives: LiveEvent[] = [];
   const shops: Shop[] = [];
-  for (const row of data as SupabaseLiveRow[]) {
+  for (const row of livesRes.data as SupabaseLiveRow[]) {
     const mapped = mapSupabaseRowToLiveAndShop(row);
+    const enriched =
+      enrichedBySlug.get(mapped.shop.slug) ??
+      enrichedByName.get(mapped.shop.name.trim().toLowerCase());
     lives.push(mapped.live);
-    shops.push(mapped.shop);
+    shops.push(mergeShopDetails(mapped.shop, enriched));
   }
   return { lives, shops };
+}
+
+export interface PublicBoutiqueItem {
+  shop: Shop;
+  liveCount: number;
+  activeLiveCount: number;
+  productCount: number;
+}
+
+export async function fetchPublicSupabaseBoutiques(): Promise<{
+  boutiques: PublicBoutiqueItem[];
+  error: string | null;
+}> {
+  if (!supabase) return { boutiques: [], error: null };
+
+  const [livesRes, shopsRes, productsRes] = await Promise.all([
+    supabase
+      .from('lives')
+      .select('*')
+      .eq('is_verified', true)
+      .order('start_time', { ascending: true }),
+    fetchSafeSupabaseShopsTable(),
+    fetchSafeSupabaseProductsTable(),
+  ]);
+
+  if (livesRes.error) {
+    return { boutiques: [], error: livesRes.error.message };
+  }
+
+  const byKey = new Map<string, PublicBoutiqueItem>();
+
+  for (const s of shopsRes.shops) {
+    if (!s.isActive) continue;
+    const key = s.name.trim().toLowerCase();
+    byKey.set(key, {
+      shop: s,
+      liveCount: 0,
+      activeLiveCount: 0,
+      productCount: 0,
+    });
+  }
+
+  for (const row of (livesRes.data ?? []) as SupabaseLiveRow[]) {
+    const mapped = mapSupabaseRowToLiveAndShop(row);
+    const key = mapped.shop.name.trim().toLowerCase();
+    const isActiveLive =
+      mapped.live.status === 'live' || mapped.live.status === 'scheduled';
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, {
+        shop: mapped.shop,
+        liveCount: 1,
+        activeLiveCount: isActiveLive ? 1 : 0,
+        productCount: 0,
+      });
+    } else {
+      existing.liveCount += 1;
+      if (isActiveLive) existing.activeLiveCount += 1;
+      if (!existing.shop.whatsappNumber && mapped.shop.whatsappNumber) {
+        existing.shop.whatsappNumber = mapped.shop.whatsappNumber;
+      }
+    }
+  }
+
+  for (const product of productsRes.products) {
+    const pName = product.boutiqueName?.trim().toLowerCase();
+    if (pName && byKey.has(pName)) {
+      byKey.get(pName)!.productCount += 1;
+      continue;
+    }
+    for (const item of byKey.values()) {
+      if (product.shopId && product.shopId === `sb-shop-${item.shop.slug}`) {
+        item.productCount += 1;
+        break;
+      }
+    }
+  }
+
+  const boutiques = Array.from(byKey.values()).sort((a, b) => {
+    if (b.activeLiveCount !== a.activeLiveCount) {
+      return b.activeLiveCount - a.activeLiveCount;
+    }
+    return a.shop.name.localeCompare(b.shop.name, 'fr');
+  });
+
+  return { boutiques, error: null };
 }
 
 export interface SupabaseBoutiqueSummary {
@@ -195,27 +483,59 @@ export interface SupabaseBoutiqueSummary {
   liveIds: string[];
   verifiedLivesCount: number;
   pendingLivesCount: number;
+  products: Product[];
 }
 
 /**
- * Agrège les boutiques réelles depuis la table Supabase `lives` (aucune donnée de démo).
+ * Agrège les boutiques réelles depuis la table Supabase `lives` et `shops` (aucune donnée de démo).
  */
 export async function fetchSupabaseBoutiques(): Promise<{
   boutiques: SupabaseBoutiqueSummary[];
+  shopsTableExists: boolean;
+  productsTableExists: boolean;
   error: string | null;
 }> {
-  if (!supabase) return { boutiques: [], error: null };
-  const { data, error } = await supabase
-    .from('lives')
-    .select('*')
-    .order('created_at', { ascending: false });
+  if (!supabase) {
+    return {
+      boutiques: [],
+      shopsTableExists: false,
+      productsTableExists: false,
+      error: null,
+    };
+  }
 
-  if (error) {
-    return { boutiques: [], error: error.message };
+  const [livesRes, shopsRes, productsRes] = await Promise.all([
+    supabase
+      .from('lives')
+      .select('*')
+      .order('created_at', { ascending: false }),
+    fetchSafeSupabaseShopsTable(),
+    fetchSafeSupabaseProductsTable(),
+  ]);
+
+  if (livesRes.error) {
+    return {
+      boutiques: [],
+      shopsTableExists: shopsRes.tableExists,
+      productsTableExists: productsRes.tableExists,
+      error: livesRes.error.message,
+    };
   }
 
   const grouped = new Map<string, SupabaseBoutiqueSummary>();
-  for (const row of (data ?? []) as SupabaseLiveRow[]) {
+
+  for (const s of shopsRes.shops) {
+    const key = s.name.trim().toLowerCase();
+    grouped.set(key, {
+      shop: s,
+      liveIds: [],
+      verifiedLivesCount: 0,
+      pendingLivesCount: 0,
+      products: [],
+    });
+  }
+
+  for (const row of (livesRes.data ?? []) as SupabaseLiveRow[]) {
     const mapped = mapSupabaseRowToLiveAndShop(row);
     const key = mapped.shop.name.trim().toLowerCase();
     const existing = grouped.get(key);
@@ -232,6 +552,7 @@ export async function fetchSupabaseBoutiques(): Promise<{
         liveIds: [mapped.live.id],
         verifiedLivesCount: isVerified ? 1 : 0,
         pendingLivesCount: isVerified ? 0 : 1,
+        products: [],
       });
     } else {
       existing.liveIds.push(mapped.live.id);
@@ -249,36 +570,234 @@ export async function fetchSupabaseBoutiques(): Promise<{
     }
   }
 
+  for (const prod of productsRes.products) {
+    const pName = prod.boutiqueName?.trim().toLowerCase();
+    if (pName && grouped.has(pName)) {
+      grouped.get(pName)!.products.push(prod);
+      continue;
+    }
+    for (const summary of grouped.values()) {
+      if (prod.shopId === `sb-shop-${summary.shop.slug}`) {
+        summary.products.push(prod);
+        break;
+      }
+    }
+  }
+
   const boutiques = Array.from(grouped.values()).sort((a, b) =>
     a.shop.name.localeCompare(b.shop.name, 'fr')
   );
 
-  return { boutiques, error: null };
+  return {
+    boutiques,
+    shopsTableExists: shopsRes.tableExists,
+    productsTableExists: productsRes.tableExists,
+    error: shopsRes.error || productsRes.error,
+  };
 }
 
-export async function fetchSupabaseShopBySlug(slug: string): Promise<{
+export async function fetchSupabaseShopBySlug(rawSlug: string): Promise<{
   shop: Shop | null;
   lives: LiveEvent[];
+  products: Product[];
 }> {
-  const sbFeed = await fetchVerifiedSupabaseLives();
-  const matchedShop =
-    sbFeed.shops.find((s) => s.slug === slug) ??
-    sbFeed.shops.find((s) => slugify(s.name) === slug) ??
+  if (!supabase) return { shop: null, lives: [], products: [] };
+  const decodedSlug = decodeURIComponent(rawSlug).trim().toLowerCase();
+
+  const [livesRes, shopsRes, productsRes] = await Promise.all([
+    supabase
+      .from('lives')
+      .select('*')
+      .order('start_time', { ascending: true }),
+    fetchSafeSupabaseShopsTable(),
+    fetchSafeSupabaseProductsTable(),
+  ]);
+
+  const allRows = (livesRes.data ?? []) as SupabaseLiveRow[];
+  const mappedAll = allRows.map((row) => ({
+    row,
+    ...mapSupabaseRowToLiveAndShop(row),
+  }));
+
+  // 1. Match against enriched shops table
+  let matchedShop: Shop | null =
+    shopsRes.shops.find((s) => s.slug.toLowerCase() === decodedSlug) ??
+    shopsRes.shops.find((s) => shopSlugFromName(s.name).toLowerCase() === decodedSlug) ??
     null;
 
+  // 2. Match against lives rows (exact canonical slug, legacy rowId-suffixed slug, or prefix)
+  let matchedNameLower = matchedShop?.name.trim().toLowerCase() ?? '';
   if (!matchedShop) {
-    return { shop: null, lives: [] };
+    const hit =
+      mappedAll.find((item) => item.shop.slug.toLowerCase() === decodedSlug) ??
+      mappedAll.find(
+        (item) =>
+          slugify(`${item.shop.name}-${String(item.row.id).slice(0, 6)}`) === decodedSlug
+      ) ??
+      mappedAll.find((item) => {
+        const base = slugify(item.shop.name);
+        return Boolean(base) && decodedSlug.startsWith(`${base}-`);
+      });
+
+    if (hit) {
+      matchedNameLower = hit.shop.name.trim().toLowerCase();
+      const enriched = shopsRes.shops.find(
+        (s) => s.name.trim().toLowerCase() === matchedNameLower
+      );
+      matchedShop = mergeShopDetails(hit.shop, enriched);
+    }
   }
 
-  const normalizedName = matchedShop.name.trim().toLowerCase();
-  const matchingShopIds = new Set(
-    sbFeed.shops
-      .filter((s) => s.name.trim().toLowerCase() === normalizedName)
-      .map((s) => s.id)
+  if (!matchedShop) {
+    return { shop: null, lives: [], products: [] };
+  }
+
+  // Gather all verified lives for this boutique (plus fallback to active rows if none verified yet)
+  const matchingEntries = mappedAll.filter(
+    (item) => item.shop.name.trim().toLowerCase() === matchedNameLower
+  );
+  const verifiedLives = matchingEntries
+    .filter((item) => item.row.is_verified === true)
+    .map((item) => item.live);
+
+  const lives =
+    verifiedLives.length > 0
+      ? verifiedLives
+      : matchingEntries.map((item) => item.live);
+
+  const matchingLiveIds = new Set(lives.map((l) => l.id));
+  const products = productsRes.products.filter(
+    (p) =>
+      p.boutiqueName?.trim().toLowerCase() === matchedNameLower ||
+      p.shopId === `sb-shop-${matchedShop!.slug}` ||
+      (p.liveId && matchingLiveIds.has(p.liveId))
   );
 
-  const lives = sbFeed.lives.filter((l) => matchingShopIds.has(l.shopId));
-  return { shop: matchedShop, lives };
+  return { shop: matchedShop, lives, products };
+}
+
+export async function upsertSupabaseShop(fields: {
+  name: string;
+  slug: string;
+  headline_fr?: string;
+  headline_ar?: string;
+  description_fr?: string;
+  description_ar?: string;
+  city: string;
+  primary_category: string;
+  whatsapp_number: string;
+  banner_url?: string;
+  logo_url?: string;
+  tiktok_url?: string;
+  instagram_url?: string;
+  facebook_url?: string;
+  youtube_url?: string;
+  is_verified: boolean;
+  is_active: boolean;
+}): Promise<{ tableMissing: boolean; error: string | null }> {
+  if (!supabase) return { tableMissing: false, error: 'SUPABASE_NOT_CONFIGURED' };
+
+  const { error } = await supabase
+    .from('shops')
+    .upsert(
+      {
+        ...fields,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'slug' }
+    )
+    .select('id');
+
+  if (error) {
+    if (isMissingTableError(error)) {
+      return { tableMissing: true, error: null };
+    }
+    return { tableMissing: false, error: error.message };
+  }
+  return { tableMissing: false, error: null };
+}
+
+export async function replaceSupabaseShopProducts(
+  shopSlug: string,
+  boutiqueName: string,
+  items: ProductInput[]
+): Promise<{ tableMissing: boolean; error: string | null }> {
+  if (!supabase) return { tableMissing: false, error: 'SUPABASE_NOT_CONFIGURED' };
+
+  const delRes = await supabase
+    .from('products')
+    .delete()
+    .eq('shop_slug', shopSlug);
+
+  if (delRes.error) {
+    if (isMissingTableError(delRes.error)) {
+      return { tableMissing: true, error: null };
+    }
+    return { tableMissing: false, error: delRes.error.message };
+  }
+
+  if (items.length === 0) {
+    return { tableMissing: false, error: null };
+  }
+
+  const payload = items.map((item, idx) => ({
+    boutique_name: boutiqueName,
+    shop_slug: shopSlug,
+    live_id: item.liveId || null,
+    name_fr: item.nameFr.trim(),
+    name_ar: item.nameAr.trim() || item.nameFr.trim(),
+    description_fr: item.descriptionFr?.trim() || '',
+    description_ar: item.descriptionAr?.trim() || '',
+    price_mad: item.priceMad ?? null,
+    image_url: item.imageUrl?.trim() || '',
+    display_order: idx + 1,
+  }));
+
+  const { error } = await supabase.from('products').insert(payload);
+  if (error) {
+    if (isMissingTableError(error)) {
+      return { tableMissing: true, error: null };
+    }
+    return { tableMissing: false, error: error.message };
+  }
+
+  return { tableMissing: false, error: null };
+}
+
+export async function deleteSupabaseShopFull(params: {
+  shopSlug: string;
+  boutiqueName: string;
+  liveIds: string[];
+}): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'SUPABASE_NOT_CONFIGURED' };
+
+  // 1. Delete lives if any
+  if (params.liveIds.length > 0) {
+    const liveRes = await deleteSupabaseLivesByIds(params.liveIds);
+    if (liveRes.error) {
+      return { error: liveRes.error };
+    }
+  }
+
+  // 2. Delete products if table exists
+  const prodRes = await supabase
+    .from('products')
+    .delete()
+    .eq('shop_slug', params.shopSlug);
+  if (prodRes.error && !isMissingTableError(prodRes.error)) {
+    return { error: prodRes.error.message };
+  }
+
+  // 3. Delete shop record if table exists
+  const shopRes = await supabase
+    .from('shops')
+    .delete()
+    .eq('slug', params.shopSlug);
+  if (shopRes.error && !isMissingTableError(shopRes.error)) {
+    return { error: shopRes.error.message };
+  }
+
+  return { error: null };
 }
 
 /**
