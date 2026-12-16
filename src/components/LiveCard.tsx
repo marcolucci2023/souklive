@@ -34,6 +34,7 @@ import { ArtworkPreview } from './ArtworkPreview';
 import { StatusBadge } from './StatusBadge';
 import { PlatformIcon } from './PlatformIcon';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ImageUploadField } from './ImageUploadField';
 
 interface LiveCardProps {
   live: LiveEvent;
@@ -497,19 +498,14 @@ export function LiveCard({ live, shop }: LiveCardProps) {
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-ink-muted mb-1">
-                  {t.admin.liveImageUrl}
-                </label>
-                <input
-                  type="url"
-                  dir="ltr"
-                  value={editImageUrl}
-                  onChange={(e) => setEditImageUrl(e.target.value)}
-                  placeholder="https://.../photo-live.jpg"
-                  className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink placeholder:text-ink-muted/60 focus:border-ink/40 focus:outline-none"
-                />
-              </div>
+              <ImageUploadField
+                label={t.admin.liveImageUrl}
+                value={editImageUrl}
+                onChange={setEditImageUrl}
+                folder="lives"
+                placeholder="https://.../photo-live.jpg"
+                showAdminSqlHelper
+              />
 
               <div>
                 <label className="block text-xs font-semibold text-ink-muted mb-1">
