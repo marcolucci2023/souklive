@@ -1,7 +1,17 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { AlertCircle, CheckCircle2, Clock, Plus } from 'lucide-react';
 import { CATEGORIES, CITIES, PLATFORMS } from '../../config';
-import { supabase } from '../../lib/supabase';
+import {
+  createSupabaseLive,
+  fetchSupabaseBoutiques,
+  isSupabaseConfigured,
+} from '../../lib/supabase';
+import type { Shop } from '../../types';
+import {
+  findSimilarBoutiques,
+  normalizeBoutiqueKey,
+  shopSlugFromName,
+} from '../../utils/slug';
 import { useAuth } from '../../context/AuthContext';
 import { useDataService } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -11,7 +21,7 @@ import { ImageUploadField } from '../../components/ImageUploadField';
 export function AdminSupabasePage() {
   const { t } = useLanguage();
   const { session, requireAdminSession } = useAuth();
-  const { notifyChange } = useDataService();
+  const { revision, notifyChange } = useDataService();
 
   const [activeTab, setActiveTab] = useState<'pending' | 'create'>('pending');
 
@@ -26,13 +36,39 @@ export function AdminSupabasePage() {
   const [whatsapp, setWhatsapp] = useState('');
   const [startTime, setStartTime] = useState('');
 
+  const [knownBoutiques, setKnownBoutiques] = useState<Shop[]>([]);
+  const [confirmDistinctShop, setConfirmDistinctShop] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!session || !isSupabaseConfigured) return;
+    let active = true;
+    fetchSupabaseBoutiques().then(({ boutiques }) => {
+      if (active) {
+        setKnownBoutiques(boutiques.map((b) => b.shop));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [session, revision]);
+
   if (!session) {
     return null;
   }
+
+  const similarBoutiqueHit = (() => {
+    const raw = boutique.trim();
+    if (raw.length < 2 || knownBoutiques.length === 0) return null;
+    const hits = findSimilarBoutiques(raw, whatsapp, knownBoutiques);
+    const top = hits[0];
+    if (!top) return null;
+    if (normalizeBoutiqueKey(top.shop.name) === normalizeBoutiqueKey(raw)) return null;
+    return top;
+  })();
 
   const handleAddLive = async (e: FormEvent) => {
     e.preventDefault();
@@ -40,38 +76,50 @@ export function AdminSupabasePage() {
     setSuccessMsg(null);
 
     const activeSession = await requireAdminSession();
-    if (!activeSession || !supabase) {
+    if (!activeSession || !isSupabaseConfigured) {
       setErrorMsg(t.admin.authRequiredError);
       return;
     }
 
+    if (similarBoutiqueHit && !confirmDistinctShop) {
+      setErrorMsg(
+        t.admin.similarityConfirmRequired.replace('{name}', similarBoutiqueHit.shop.name)
+      );
+      return;
+    }
+
+    const rawName = boutique.trim();
+    const matchedKnown = knownBoutiques.find(
+      (b) => normalizeBoutiqueKey(b.name) === normalizeBoutiqueKey(rawName)
+    );
+    const canonicalName = matchedKnown ? matchedKnown.name : rawName;
+    const targetShopSlug = matchedKnown?.slug || shopSlugFromName(canonicalName);
+
     setSubmitting(true);
-    const { error } = await supabase.from('lives').insert([
-      {
-        boutique_name: boutique.trim(),
-        city,
-        category,
-        title_fr: titleFr.trim(),
-        title_ar: titleAr.trim(),
-        platform,
-        live_url: liveUrl.trim(),
-        image_url: imageUrl.trim(),
-        whatsapp_number: whatsapp.trim(),
-        start_time: startTime,
-        is_live: true,
-        is_verified: true,
-        clicks_count: 0,
-      },
-    ]);
+    const { error } = await createSupabaseLive({
+      shop_id: targetShopSlug,
+      boutique_name: canonicalName,
+      city,
+      category,
+      title_fr: titleFr.trim(),
+      title_ar: titleAr.trim() || titleFr.trim(),
+      platform,
+      live_url: liveUrl.trim(),
+      image_url: imageUrl.trim(),
+      whatsapp_number: whatsapp.trim(),
+      start_time: startTime,
+      is_live: true,
+    });
     setSubmitting(false);
 
     if (error) {
-      setErrorMsg(error.message);
+      setErrorMsg(error);
       return;
     }
 
     setSuccessMsg(t.admin.supabaseLiveSuccess);
     setBoutique('');
+    setConfirmDistinctShop(false);
     setTitleFr('');
     setTitleAr('');
     setLiveUrl('');
@@ -158,12 +206,78 @@ export function AdminSupabasePage() {
             <input
               id="quick-boutique"
               type="text"
+              list="quick-sb-boutiques-datalist"
               required
               value={boutique}
-              onChange={(e) => setBoutique(e.target.value)}
+              onChange={(e) => {
+                const nextName = e.target.value;
+                setBoutique(nextName);
+                setConfirmDistinctShop(false);
+                const matched = knownBoutiques.find(
+                  (b) => normalizeBoutiqueKey(b.name) === normalizeBoutiqueKey(nextName)
+                );
+                if (matched) {
+                  setCity(matched.city);
+                  setCategory(matched.primaryCategory);
+                  if (matched.whatsappNumber) setWhatsapp(matched.whatsappNumber);
+                }
+              }}
               placeholder="Maison Dar Zellige"
               className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
             />
+            <datalist id="quick-sb-boutiques-datalist">
+              {knownBoutiques.map((b) => (
+                <option key={b.id} value={b.name} />
+              ))}
+            </datalist>
+            {similarBoutiqueHit && (
+              <div
+                className={`mt-2 p-2.5 rounded-md border text-xs space-y-2 ${
+                  similarBoutiqueHit.whatsappConflicts
+                    ? 'bg-live-red-soft border-live-red/30 text-live-red'
+                    : 'bg-accent-amber-soft border-accent-amber/30 text-accent-amber'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">
+                    {similarBoutiqueHit.whatsappConflicts
+                      ? t.admin.moderationWhatsappConflict
+                          .replace('{name}', similarBoutiqueHit.shop.name)
+                          .replace('{phone}', similarBoutiqueHit.shop.whatsappNumber || '—')
+                      : t.admin.moderationMatchFuzzy.replace('{name}', similarBoutiqueHit.shop.name)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = similarBoutiqueHit.shop;
+                      setBoutique(target.name);
+                      setCity(target.city);
+                      setCategory(target.primaryCategory);
+                      if (target.whatsappNumber) setWhatsapp(target.whatsappNumber);
+                      setConfirmDistinctShop(false);
+                      setErrorMsg(null);
+                    }}
+                    className="px-2.5 py-1 rounded bg-surface border border-border-hairline text-ink font-semibold hover:bg-surface-muted transition-colors"
+                  >
+                    {t.admin.useExistingBtn.replace('{name}', similarBoutiqueHit.shop.name)}
+                  </button>
+                </div>
+                <label className="flex items-start gap-2 pt-1.5 border-t border-current/20 cursor-pointer text-ink">
+                  <input
+                    type="checkbox"
+                    checked={confirmDistinctShop}
+                    onChange={(e) => setConfirmDistinctShop(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-accent-amber shrink-0"
+                  />
+                  <span>
+                    {t.admin.confirmNewDespiteSimilarity.replace(
+                      '{name}',
+                      similarBoutiqueHit.shop.name
+                    )}
+                  </span>
+                </label>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -262,7 +376,10 @@ export function AdminSupabasePage() {
                 dir="ltr"
                 required
                 value={whatsapp}
-                onChange={(e) => setWhatsapp(e.target.value)}
+                onChange={(e) => {
+                  setWhatsapp(e.target.value);
+                  setConfirmDistinctShop(false);
+                }}
                 placeholder="2126XXXXXXXX"
                 className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none tabular-nums"
               />
