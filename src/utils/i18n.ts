@@ -367,6 +367,12 @@ export const TRANSLATIONS = {
       moderationAttachLabel: 'Rattacher à une boutique',
       moderationCreateNewOption: 'Créer / garder « {name} »',
       moderationRenameLabel: 'Corriger le nom de la boutique avant publication',
+      confirmNewDespiteSimilarity:
+        'Je confirme vouloir créer une nouvelle boutique distincte de « {name} ».',
+      similarityConfirmRequired:
+        'Une boutique très proche existe déjà (« {name} »). Rattachez le live à cette boutique ou cochez la confirmation.',
+      potentialDuplicateBadge: 'Doublon potentiel de : {name}',
+      useExistingBtn: 'Utiliser « {name} »',
     },
     proposeLive: {
       headerCta: 'Proposer mon Live',
@@ -394,6 +400,10 @@ export const TRANSLATIONS = {
       existingBoutiquePrompt: 'Boutique existante trouvée :',
       useExistingBoutique: 'Sélectionner cette boutique',
       suggestionsLabel: 'Boutiques existantes correspondantes :',
+      confirmDifferentBoutique:
+        'Non, c’est une autre boutique différente de « {name} »',
+      duplicateGuardError:
+        'Une boutique au nom très proche existe déjà (« {name} »). Cliquez sur « Sélectionner cette boutique » ou confirmez qu’il s’agit d’une autre enseigne.',
       cndpLabel:
         'Je confirme que ces informations et ce numéro sont destinés à un usage commercial public.',
       submitCta: 'Soumettre mon Live',
@@ -763,6 +773,12 @@ export const TRANSLATIONS = {
       moderationAttachLabel: 'ربط بمتجر مسجل',
       moderationCreateNewOption: 'إنشاء / إبقاء « {name} »',
       moderationRenameLabel: 'تصحيح اسم المتجر قبل النشر',
+      confirmNewDespiteSimilarity:
+        'أؤكد رغبتي في إنشاء متجر جديد ومستقل عن « {name} ».',
+      similarityConfirmRequired:
+        'يوجد متجر مشابه جداً (« {name} »). يرجى ربط البث به أو تأكيد إنشاء متجر مستقل.',
+      potentialDuplicateBadge: 'تكرار محتمل للمتجر: {name}',
+      useExistingBtn: 'استخدام « {name} »',
     },
     proposeLive: {
       headerCta: 'اقترح بثك المباشر',
@@ -790,6 +806,10 @@ export const TRANSLATIONS = {
       existingBoutiquePrompt: 'تم العثور على متجر مسجل:',
       useExistingBoutique: 'اختيار هذا المتجر',
       suggestionsLabel: 'متاجر مطابقة مسجلة:',
+      confirmDifferentBoutique:
+        'لا، هذا متجر آخر مختلف عن « {name} »',
+      duplicateGuardError:
+        'يوجد متجر باسم مشابه جداً (« {name} »). اضغط على « اختيار هذا المتجر » أو أكد أنه متجر مختلف.',
       cndpLabel:
         'أؤكد أن هذه المعلومات وهذا الرقم مخصصان للاستخدام التجاري العام.',
       submitCta: 'إرسال المقترح',
