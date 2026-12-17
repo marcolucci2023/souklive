@@ -84,10 +84,23 @@ function defaultThemeForCategory(category: Category): ArtworkTheme {
   switch (category) {
     case 'Beauté & Cosmétiques':
       return 'argan-botanical';
+    case 'Parfums & Oud':
+      return 'rose-skincare';
+    case 'Bijoux & Horlogerie':
+      return 'medina-accessories';
+    case 'Chaussures & Sacs':
+      return 'silk-scarves';
     case 'Maison & Déco':
+    case 'Cuisine & Électroménager':
       return 'home-ceramics';
     case 'Électronique':
+    case 'Sport & Loisirs':
+    case 'Auto & Moto':
       return 'tech-studio';
+    case 'Alimentation & Terroir':
+      return 'argan-botanical';
+    case 'Enfants & Bébé':
+      return 'minimal-tailoring';
     case 'Fripe/Vintage':
       return 'vintage-archive';
     default:
