@@ -11,7 +11,11 @@ export type Category =
   | 'Beauté & Cosmétiques'
   | 'Maison & Déco'
   | 'Électronique'
-  | 'Fripe/Vintage';
+  | 'Bijoux & Horlogerie'
+  | 'Parfums & Oud'
+  | 'Chaussures & Sacs'
+  | 'Auto & Moto'
+  | 'Autre';
 
 export type City =
   | 'Casablanca'
@@ -20,6 +24,20 @@ export type City =
   | 'Fès'
   | 'Tanger'
   | 'Agadir'
+  | 'Meknès'
+  | 'Oujda'
+  | 'Kénitra'
+  | 'Tétouan'
+  | 'Salé'
+  | 'Mohammédia'
+  | 'El Jadida'
+  | 'Safi'
+  | 'Béni Mellal'
+  | 'Nador'
+  | 'Essaouira'
+  | 'Ouarzazate'
+  | 'Laâyoune'
+  | 'Dakhla'
   | 'Autre';
 
 export type DateFilter = 'all' | 'today' | 'tomorrow' | 'week';
