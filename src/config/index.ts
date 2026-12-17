@@ -12,9 +12,13 @@ export const APP_CONFIG = {
 export const CATEGORIES: readonly Category[] = [
   'Mode & Caftans',
   'Beauté & Cosmétiques',
-  'Maison & Déco',
+  'Parfums & Oud',
+  'Bijoux & Horlogerie',
+  'Chaussures & Sacs',
   'Électronique',
-  'Fripe/Vintage',
+  'Sport & Loisirs',
+  'Auto & Moto',
+  'Autre',
 ] as const;
 
 export const CITIES: readonly City[] = [
@@ -24,6 +28,20 @@ export const CITIES: readonly City[] = [
   'Fès',
   'Tanger',
   'Agadir',
+  'Meknès',
+  'Oujda',
+  'Kénitra',
+  'Tétouan',
+  'Salé',
+  'Mohammédia',
+  'El Jadida',
+  'Safi',
+  'Béni Mellal',
+  'Nador',
+  'Essaouira',
+  'Ouarzazate',
+  'Laâyoune',
+  'Dakhla',
   'Autre',
 ] as const;
 
