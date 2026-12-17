@@ -151,6 +151,7 @@ export interface PendingLiveItem {
 
 export interface SupabaseLiveRow {
   id: string;
+  shop_id?: string | null;
   boutique_name: string | null;
   city: string | null;
   category: string | null;
