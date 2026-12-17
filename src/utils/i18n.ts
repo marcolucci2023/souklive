@@ -350,6 +350,23 @@ export const TRANSLATIONS = {
       storageMissingError:
         'Bucket Storage « souklive-media » non activé dans Supabase. Exécutez le SQL Storage une seule fois dans Supabase ou collez un lien HTTPS.',
       copyStorageSql: 'Copier SQL Storage',
+      duplicateShopError:
+        'Une boutique équivalente existe déjà (« {name} »). Modifiez-la ou fusionnez vos doublons plutôt que d’en créer une nouvelle.',
+      mergeBtn: 'Fusionner',
+      mergeTitle: 'Fusionner cette boutique vers une autre',
+      mergeDesc:
+        'Tous les lives et produits de « {source} » seront transférés vers la boutique cible ci-dessous, puis ce doublon sera supprimé.',
+      mergeTargetLabel: 'Boutique principale à conserver',
+      mergeConfirmBtn: 'Confirmer la fusion',
+      mergedFeedback: 'Boutiques fusionnées avec succès.',
+      moderationMatchExact: 'Boutique existante détectée : {name}',
+      moderationMatchWhatsapp: 'Même numéro WhatsApp que : {name}',
+      moderationMatchFuzzy: 'Nom proche de la boutique existante : {name}',
+      moderationWhatsappConflict:
+        'Attention : « {name} » existe déjà avec un autre numéro WhatsApp ({phone}). Vérifiez qu’il ne s’agit pas d’une usurpation.',
+      moderationAttachLabel: 'Rattacher à une boutique',
+      moderationCreateNewOption: 'Créer / garder « {name} »',
+      moderationRenameLabel: 'Corriger le nom de la boutique avant publication',
     },
     proposeLive: {
       headerCta: 'Proposer mon Live',
@@ -374,6 +391,9 @@ export const TRANSLATIONS = {
       uploadBtn: 'Importer',
       uploadingBtn: 'Envoi…',
       uploadHint: 'Collez un lien d’image ou importez une photo depuis votre appareil.',
+      existingBoutiquePrompt: 'Boutique existante trouvée :',
+      useExistingBoutique: 'Sélectionner cette boutique',
+      suggestionsLabel: 'Boutiques existantes correspondantes :',
       cndpLabel:
         'Je confirme que ces informations et ce numéro sont destinés à un usage commercial public.',
       submitCta: 'Soumettre mon Live',
@@ -726,6 +746,23 @@ export const TRANSLATIONS = {
       storageMissingError:
         'مخزن الصور « souklive-media » غير مفعل بعد في Supabase. نفّذ كود SQL للتخزين مرة واحدة في Supabase أو ألصق رابطاً مباشراً.',
       copyStorageSql: 'نسخ SQL التخزين',
+      duplicateShopError:
+        'يوجد متجر مشابه بالفعل (« {name} »). يرجى تعديله أو دمجه بدلاً من إنشاء نسخة مكررة.',
+      mergeBtn: 'دمج',
+      mergeTitle: 'دمج هذا المتجر مع متجر آخر',
+      mergeDesc:
+        'سيتم نقل جميع البثوث والمنتجات من « {source} » إلى المتجر الرئيسي أدناه ثم حذف النسخة المكررة.',
+      mergeTargetLabel: 'المتجر الرئيسي المراد الاحتفاظ به',
+      mergeConfirmBtn: 'تأكيد الدمج',
+      mergedFeedback: 'تم دمج المتجرين بنجاح.',
+      moderationMatchExact: 'تم العثور على متجر مطابق: {name}',
+      moderationMatchWhatsapp: 'نفس رقم واتساب المتجر: {name}',
+      moderationMatchFuzzy: 'اسم قريب من متجر مسجل: {name}',
+      moderationWhatsappConflict:
+        'تنبيه: المتجر « {name} » مسجل بالفعل برقم واتساب مختلف ({phone}). يرجى التحقق قبل النشر.',
+      moderationAttachLabel: 'ربط بمتجر مسجل',
+      moderationCreateNewOption: 'إنشاء / إبقاء « {name} »',
+      moderationRenameLabel: 'تصحيح اسم المتجر قبل النشر',
     },
     proposeLive: {
       headerCta: 'اقترح بثك المباشر',
@@ -750,6 +787,9 @@ export const TRANSLATIONS = {
       uploadBtn: 'رفع صورة',
       uploadingBtn: 'جاري الرفع…',
       uploadHint: 'ألصق رابط صورة أو ارفع صورة مباشرة من جهازك.',
+      existingBoutiquePrompt: 'تم العثور على متجر مسجل:',
+      useExistingBoutique: 'اختيار هذا المتجر',
+      suggestionsLabel: 'متاجر مطابقة مسجلة:',
       cndpLabel:
         'أؤكد أن هذه المعلومات وهذا الرقم مخصصان للاستخدام التجاري العام.',
       submitCta: 'إرسال المقترح',
