@@ -13,6 +13,7 @@ export const CATEGORIES: readonly Category[] = [
   'Mode & Caftans',
   'Beauté & Cosmétiques',
   'Parfums & Oud',
+  'Maison & Déco',
   'Bijoux & Horlogerie',
   'Chaussures & Sacs',
   'Électronique',
