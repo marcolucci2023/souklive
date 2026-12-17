@@ -42,6 +42,25 @@ export function normalizeBoutiqueKey(name: string): string {
     .replace(/['’"`«»\-_.,/\\|()[\]{}:;!?@#$%^&*+=~<>\s]+/g, '');
 }
 
+/**
+ * Clé phonétique tolérante aux fautes fréquentes FR/Darija (lettres doublées, g/j, ph/f, k/q/c).
+ * Ex: "Maison Dar Zellige" === "MAISON DAR ZELIJE" === "MAISON DAR ZEELIGE".
+ */
+export function phoneticBoutiqueKey(name: string): string {
+  const base = normalizeBoutiqueKey(name);
+  if (!base) return '';
+  return base
+    .replace(/(.)\1+/g, '$1')
+    .replace(/ph/g, 'f')
+    .replace(/qu/g, 'k')
+    .replace(/q/g, 'k')
+    .replace(/ou/g, 'u')
+    .replace(/g(?=[eiy])/g, 'j')
+    .replace(/c(?=[eiy])/g, 's')
+    .replace(/y/g, 'i')
+    .replace(/(.)\1+/g, '$1');
+}
+
 export function normalizePhoneTail(phone: string): string {
   const digits = phone.replace(/\D+/g, '');
   if (digits.length < 8) return '';
@@ -69,7 +88,7 @@ function levenshteinDistance(a: string, b: string): number {
 
 export interface BoutiqueSimilarityMatch {
   shop: Shop;
-  matchType: 'exact_key' | 'whatsapp' | 'fuzzy';
+  matchType: 'exact_key' | 'phonetic' | 'whatsapp' | 'fuzzy';
   whatsappMatches: boolean;
   whatsappConflicts: boolean;
 }
@@ -80,11 +99,13 @@ export function findSimilarBoutiques(
   shops: Shop[]
 ): BoutiqueSimilarityMatch[] {
   const targetKey = normalizeBoutiqueKey(name);
+  const targetPhonetic = phoneticBoutiqueKey(name);
   const targetWa = normalizePhoneTail(whatsapp);
   const matches: Array<BoutiqueSimilarityMatch & { score: number }> = [];
 
   for (const shop of shops) {
     const shopKey = normalizeBoutiqueKey(shop.name);
+    const shopPhonetic = phoneticBoutiqueKey(shop.name);
     const shopWa = normalizePhoneTail(shop.whatsappNumber || '');
     const whatsappMatches = Boolean(targetWa && shopWa && targetWa === shopWa);
     const whatsappConflicts = Boolean(targetWa && shopWa && targetWa !== shopWa);
@@ -95,7 +116,18 @@ export function findSimilarBoutiques(
         matchType: 'exact_key',
         whatsappMatches,
         whatsappConflicts,
-        score: whatsappMatches ? 100 : 90,
+        score: whatsappMatches ? 100 : 92,
+      });
+      continue;
+    }
+
+    if (targetPhonetic && shopPhonetic && targetPhonetic === shopPhonetic) {
+      matches.push({
+        shop,
+        matchType: 'phonetic',
+        whatsappMatches,
+        whatsappConflicts,
+        score: whatsappMatches ? 96 : 88,
       });
       continue;
     }
@@ -115,10 +147,16 @@ export function findSimilarBoutiques(
       const isSubstring = shopKey.includes(targetKey) || targetKey.includes(shopKey);
       const maxLen = Math.max(targetKey.length, shopKey.length);
       const dist =
-        Math.abs(targetKey.length - shopKey.length) <= 2
+        Math.abs(targetKey.length - shopKey.length) <= 3
           ? levenshteinDistance(targetKey, shopKey)
           : 99;
-      const isCloseTypo = maxLen >= 5 && dist <= 2;
+      const distPhonetic =
+        targetPhonetic.length >= 4 && shopPhonetic.length >= 4
+          ? levenshteinDistance(targetPhonetic, shopPhonetic)
+          : 99;
+      const isCloseTypo =
+        (maxLen >= 5 && dist <= 2) ||
+        (Math.max(targetPhonetic.length, shopPhonetic.length) >= 6 && distPhonetic <= 2);
 
       if (isSubstring || isCloseTypo) {
         matches.push({
@@ -126,7 +164,7 @@ export function findSimilarBoutiques(
           matchType: 'fuzzy',
           whatsappMatches,
           whatsappConflicts,
-          score: isCloseTypo ? 75 - dist * 5 : 65,
+          score: isCloseTypo ? 78 - Math.min(dist, distPhonetic) * 5 : 65,
         });
       }
     }
