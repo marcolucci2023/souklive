@@ -37,7 +37,7 @@ import {
   toCasablancaDateTimeInput,
 } from '../../utils/date';
 import { getLocalizedText } from '../../utils/i18n';
-import { shopSlugFromName } from '../../utils/slug';
+import { normalizeBoutiqueKey, shopSlugFromName } from '../../utils/slug';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LivePreviewModal } from '../../components/LivePreviewModal';
@@ -276,11 +276,17 @@ export function AdminLivesPage() {
       }));
 
     if (isSupabaseConfigured) {
-      const boutiqueName = sbBoutiqueName.trim();
+      const rawBoutiqueName = sbBoutiqueName.trim();
+      const matchedKnown = sbKnownBoutiques.find(
+        (b) => normalizeBoutiqueKey(b.name) === normalizeBoutiqueKey(rawBoutiqueName)
+      );
+      const boutiqueName = matchedKnown ? matchedKnown.name : rawBoutiqueName;
+      const targetShopSlug = matchedKnown?.slug || shopSlugFromName(boutiqueName);
       let savedLiveId = editingId ?? '';
 
       if (editingId) {
         const { error } = await updateSupabaseLive(editingId, {
+          shop_id: targetShopSlug,
           boutique_name: boutiqueName,
           title_fr: payload.titleFr,
           title_ar: payload.titleAr || payload.titleFr,
@@ -299,6 +305,7 @@ export function AdminLivesPage() {
         }
       } else {
         const { live: createdLive, error } = await createSupabaseLive({
+          shop_id: targetShopSlug,
           boutique_name: boutiqueName,
           city: payload.city,
           category: payload.category,
@@ -321,7 +328,7 @@ export function AdminLivesPage() {
       if (savedLiveId && (validProducts.length > 0 || Boolean(editingId))) {
         const prodRes = await replaceSupabaseLiveProducts(
           savedLiveId,
-          shopSlugFromName(boutiqueName),
+          targetShopSlug,
           boutiqueName,
           validProducts
         );
@@ -467,7 +474,7 @@ export function AdminLivesPage() {
                       const nextName = e.target.value;
                       setSbBoutiqueName(nextName);
                       const matched = sbKnownBoutiques.find(
-                        (b) => b.name.trim().toLowerCase() === nextName.trim().toLowerCase()
+                        (b) => normalizeBoutiqueKey(b.name) === normalizeBoutiqueKey(nextName)
                       );
                       if (matched) {
                         if (matched.whatsappNumber) setSbWhatsapp(matched.whatsappNumber);
