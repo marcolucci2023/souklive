@@ -14,7 +14,7 @@ import type {
 import type { DataService } from './DataService';
 import { INITIAL_LIVES, INITIAL_PRODUCTS, INITIAL_SHOPS } from '../data/mockData';
 import { isLiveInDateFilter, isTodayInCasablanca } from '../utils/date';
-import { slugify } from '../utils/slug';
+import { normalizeBoutiqueKey, slugify } from '../utils/slug';
 import { cleanWhatsAppNumber } from '../utils/whatsapp';
 
 function clone<T>(value: T): T {
@@ -251,8 +251,9 @@ export class MockDataService implements DataService {
   async submitLiveProposal(input: LiveProposalInput): Promise<LiveEvent> {
     const now = new Date().toISOString();
     const cleanedName = input.boutiqueName.trim();
+    const cleanedKey = normalizeBoutiqueKey(cleanedName);
     const existingShop = this.shops.find(
-      (s) => s.name.trim().toLowerCase() === cleanedName.toLowerCase()
+      (s) => normalizeBoutiqueKey(s.name) === cleanedKey
     );
 
     const visualMap: Record<LiveProposalInput['category'], ArtworkTheme> = {
