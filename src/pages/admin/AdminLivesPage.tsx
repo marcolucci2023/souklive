@@ -37,7 +37,11 @@ import {
   toCasablancaDateTimeInput,
 } from '../../utils/date';
 import { getLocalizedText } from '../../utils/i18n';
-import { normalizeBoutiqueKey, shopSlugFromName } from '../../utils/slug';
+import {
+  findSimilarBoutiques,
+  normalizeBoutiqueKey,
+  shopSlugFromName,
+} from '../../utils/slug';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LivePreviewModal } from '../../components/LivePreviewModal';
@@ -95,6 +99,7 @@ export function AdminLivesPage() {
   const [sbWhatsapp, setSbWhatsapp] = useState('2126');
 
   const [sbKnownBoutiques, setSbKnownBoutiques] = useState<Shop[]>([]);
+  const [confirmDistinctShop, setConfirmDistinctShop] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<LiveEvent | null>(null);
@@ -139,6 +144,7 @@ export function AdminLivesPage() {
     setForm(empty);
     setSbBoutiqueName(firstShop?.name ?? '');
     setSbWhatsapp(firstShop?.whatsappNumber ?? '2126');
+    setConfirmDistinctShop(false);
     setDateTimeInput(toCasablancaDateTimeInput(empty.startsAt));
     setProducts([]);
     setErrorMsg(null);
@@ -154,6 +160,7 @@ export function AdminLivesPage() {
     setEditingId(live.id);
     setSbBoutiqueName(liveShop?.name ?? '');
     setSbWhatsapp(liveShop?.whatsappNumber ?? '');
+    setConfirmDistinctShop(false);
     setForm({
       shopId: live.shopId,
       titleFr: live.titleFr,
@@ -243,6 +250,13 @@ export function AdminLivesPage() {
       !dateTimeInput
     ) {
       setErrorMsg(t.admin.liveRequiredError);
+      return;
+    }
+
+    if (isSupabaseConfigured && similarBoutiqueHit && !confirmDistinctShop) {
+      setErrorMsg(
+        t.admin.similarityConfirmRequired.replace('{name}', similarBoutiqueHit.shop.name)
+      );
       return;
     }
 
@@ -396,6 +410,17 @@ export function AdminLivesPage() {
     notifyChange();
   };
 
+  const similarBoutiqueHit = (() => {
+    if (!isSupabaseConfigured) return null;
+    const raw = sbBoutiqueName.trim();
+    if (raw.length < 2 || sbKnownBoutiques.length === 0) return null;
+    const hits = findSimilarBoutiques(raw, sbWhatsapp, sbKnownBoutiques);
+    const top = hits[0];
+    if (!top) return null;
+    if (normalizeBoutiqueKey(top.shop.name) === normalizeBoutiqueKey(raw)) return null;
+    return top;
+  })();
+
   const previewLiveData: LiveEventInput = {
     ...form,
     startsAt: dateTimeInput ? fromCasablancaDateTimeInput(dateTimeInput) : form.startsAt,
@@ -473,6 +498,7 @@ export function AdminLivesPage() {
                     onChange={(e) => {
                       const nextName = e.target.value;
                       setSbBoutiqueName(nextName);
+                      setConfirmDistinctShop(false);
                       const matched = sbKnownBoutiques.find(
                         (b) => normalizeBoutiqueKey(b.name) === normalizeBoutiqueKey(nextName)
                       );
@@ -493,6 +519,60 @@ export function AdminLivesPage() {
                       <option key={b.id} value={b.name} />
                     ))}
                   </datalist>
+                  {similarBoutiqueHit && (
+                    <div
+                      className={`mt-2 p-2.5 rounded-md border text-xs space-y-2 ${
+                        similarBoutiqueHit.whatsappConflicts
+                          ? 'bg-live-red-soft border-live-red/30 text-live-red'
+                          : 'bg-accent-amber-soft border-accent-amber/30 text-accent-amber'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold">
+                          {similarBoutiqueHit.whatsappConflicts
+                            ? t.admin.moderationWhatsappConflict
+                                .replace('{name}', similarBoutiqueHit.shop.name)
+                                .replace('{phone}', similarBoutiqueHit.shop.whatsappNumber || '—')
+                            : t.admin.moderationMatchFuzzy.replace(
+                                '{name}',
+                                similarBoutiqueHit.shop.name
+                              )}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = similarBoutiqueHit.shop;
+                            setSbBoutiqueName(target.name);
+                            if (target.whatsappNumber) setSbWhatsapp(target.whatsappNumber);
+                            setForm((prev) => ({
+                              ...prev,
+                              city: target.city,
+                              category: target.primaryCategory,
+                            }));
+                            setConfirmDistinctShop(false);
+                            setErrorMsg(null);
+                          }}
+                          className="px-2.5 py-1 rounded bg-surface border border-border-hairline text-ink font-semibold hover:bg-surface-muted transition-colors"
+                        >
+                          {t.admin.useExistingBtn.replace('{name}', similarBoutiqueHit.shop.name)}
+                        </button>
+                      </div>
+                      <label className="flex items-start gap-2 pt-1.5 border-t border-current/20 cursor-pointer text-ink">
+                        <input
+                          type="checkbox"
+                          checked={confirmDistinctShop}
+                          onChange={(e) => setConfirmDistinctShop(e.target.checked)}
+                          className="mt-0.5 w-4 h-4 accent-accent-amber shrink-0"
+                        />
+                        <span>
+                          {t.admin.confirmNewDespiteSimilarity.replace(
+                            '{name}',
+                            similarBoutiqueHit.shop.name
+                          )}
+                        </span>
+                      </label>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label htmlFor="live-sb-whatsapp" className="block text-xs font-semibold text-ink-muted mb-1.5">
@@ -503,7 +583,10 @@ export function AdminLivesPage() {
                     type="tel"
                     dir="ltr"
                     value={sbWhatsapp}
-                    onChange={(e) => setSbWhatsapp(e.target.value)}
+                    onChange={(e) => {
+                      setSbWhatsapp(e.target.value);
+                      setConfirmDistinctShop(false);
+                    }}
                     placeholder="2126XXXXXXXX"
                     className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none tabular-nums"
                   />
