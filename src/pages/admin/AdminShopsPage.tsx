@@ -6,9 +6,11 @@ import {
   Copy,
   Database,
   ExternalLink,
+  GitMerge,
   Pencil,
   Plus,
   Trash2,
+  X,
 } from 'lucide-react';
 import { ARTWORK_THEMES, CATEGORIES, CITIES } from '../../config';
 import { useAuth } from '../../context/AuthContext';
@@ -18,6 +20,7 @@ import {
   deleteSupabaseShopFull,
   fetchSupabaseBoutiques,
   isSupabaseConfigured,
+  mergeSupabaseBoutiques,
   replaceSupabaseShopProducts,
   SUPABASE_ENRICHED_SHOPS_SQL,
   updateSupabaseLivesByIds,
@@ -32,7 +35,7 @@ import type {
   Shop,
   ShopInput,
 } from '../../types';
-import { shopSlugFromName } from '../../utils/slug';
+import { normalizeBoutiqueKey, shopSlugFromName } from '../../utils/slug';
 import { cleanWhatsAppNumber, isValidWhatsAppNumber } from '../../utils/whatsapp';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ImageUploadField } from '../../components/ImageUploadField';
@@ -82,6 +85,9 @@ export function AdminShopsPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Shop | null>(null);
+  const [mergeSource, setMergeSource] = useState<Shop | null>(null);
+  const [mergeTargetId, setMergeTargetId] = useState<string>('');
+  const [merging, setMerging] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -234,6 +240,15 @@ export function AdminShopsPage() {
       return;
     }
 
+    const candidateKey = normalizeBoutiqueKey(form.name);
+    const conflictingShop = shops.find(
+      (s) => s.id !== editingId && candidateKey && normalizeBoutiqueKey(s.name) === candidateKey
+    );
+    if (conflictingShop) {
+      setErrorMsg(t.admin.duplicateShopError.replace('{name}', conflictingShop.name));
+      return;
+    }
+
     if (isSupabaseConfigured) {
       setSaving(true);
       const targetName = form.name.trim();
@@ -246,6 +261,7 @@ export function AdminShopsPage() {
         const meta = sbMetaByShopId.get(editingId);
         if (meta && meta.liveIds.length > 0) {
           const { error: livesErr } = await updateSupabaseLivesByIds(meta.liveIds, {
+            shop_id: targetSlug,
             boutique_name: targetName,
             city: form.city,
             category: form.primaryCategory,
@@ -399,6 +415,55 @@ export function AdminShopsPage() {
 
     setDeleteTarget(null);
     setFeedback(t.admin.rejectedFeedback);
+    notifyChange();
+  };
+
+  const openMergeModal = (sourceShop: Shop) => {
+    const firstCandidate = shops.find((s) => s.id !== sourceShop.id);
+    setMergeSource(sourceShop);
+    setMergeTargetId(firstCandidate?.id ?? '');
+    setErrorMsg(null);
+  };
+
+  const handleMergeConfirm = async () => {
+    if (!mergeSource || !mergeTargetId) return;
+    const targetShop = shops.find((s) => s.id === mergeTargetId);
+    if (!targetShop) return;
+
+    const activeSession = await requireAdminSession();
+    if (!activeSession) {
+      setMergeSource(null);
+      setErrorMsg(t.admin.authRequiredError);
+      return;
+    }
+
+    setMerging(true);
+    setErrorMsg(null);
+
+    if (isSupabaseConfigured) {
+      const sourceMeta = sbMetaByShopId.get(mergeSource.id);
+      const { error } = await mergeSupabaseBoutiques({
+        sourceShopSlug: mergeSource.slug,
+        sourceLiveIds: sourceMeta?.liveIds ?? [],
+        targetShop,
+      });
+      setMerging(false);
+      if (error) {
+        setMergeSource(null);
+        setErrorMsg(error);
+        return;
+      }
+    } else {
+      const sourceLives = await service.getLivesByShopId(mergeSource.id);
+      for (const l of sourceLives) {
+        await service.updateLive(l.id, { shopId: targetShop.id });
+      }
+      await service.deleteShop(mergeSource.id);
+      setMerging(false);
+    }
+
+    setMergeSource(null);
+    setFeedback(t.admin.mergedFeedback);
     notifyChange();
   };
 
@@ -1000,6 +1065,16 @@ export function AdminShopsPage() {
                           <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span>{t.admin.edit}</span>
                         </button>
+                        {shops.length >= 2 && (
+                          <button
+                            type="button"
+                            onClick={() => openMergeModal(shop)}
+                            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-medium text-accent-blue bg-accent-blue-soft border border-accent-blue/25 rounded-md hover:bg-accent-blue/20 transition-colors whitespace-nowrap"
+                          >
+                            <GitMerge className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>{t.admin.mergeBtn}</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(shop)}
@@ -1017,6 +1092,79 @@ export function AdminShopsPage() {
           </table>
         )}
       </div>
+
+      {mergeSource && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="merge-shop-title"
+        >
+          <div className="w-full max-w-md bg-surface border border-border-hairline rounded-xl p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-4 pb-3 border-b border-border-hairline">
+              <div className="flex items-center gap-2">
+                <GitMerge className="w-5 h-5 text-accent-blue shrink-0" aria-hidden="true" />
+                <h2 id="merge-shop-title" className="text-base font-bold text-ink">
+                  {t.admin.mergeTitle}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMergeSource(null)}
+                aria-label={t.admin.closePreview}
+                className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] text-ink-muted hover:text-ink rounded-md hover:bg-surface-muted transition-colors"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+              {t.admin.mergeDesc.replace('{source}', mergeSource.name)}
+            </p>
+
+            <div>
+              <label
+                htmlFor="merge-target-select"
+                className="block text-xs font-semibold text-ink-muted mb-1.5"
+              >
+                {t.admin.mergeTargetLabel}
+              </label>
+              <select
+                id="merge-target-select"
+                value={mergeTargetId}
+                onChange={(e) => setMergeTargetId(e.target.value)}
+                className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink focus:border-ink/40 focus:outline-none"
+              >
+                {shops
+                  .filter((s) => s.id !== mergeSource.id)
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({t.cities[s.city]})
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-border-hairline">
+              <button
+                type="button"
+                onClick={() => setMergeSource(null)}
+                className="min-h-[44px] px-4 py-2 text-sm font-medium text-ink bg-surface-elevated border border-border-hairline rounded-md hover:bg-surface-muted transition-colors"
+              >
+                {t.admin.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={merging || !mergeTargetId}
+                onClick={() => void handleMergeConfirm()}
+                className="min-h-[44px] px-4 py-2 text-sm font-semibold text-canvas bg-accent-blue hover:opacity-90 disabled:opacity-60 rounded-md transition-colors"
+              >
+                {t.admin.mergeConfirmBtn}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
