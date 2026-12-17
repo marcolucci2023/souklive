@@ -140,50 +140,85 @@ function normalizePlatform(raw: string | null | undefined): Platform {
   return 'tiktok';
 }
 
+function stripAccentsLower(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 function normalizeCategory(raw: string | null | undefined): Category {
   const value = (raw ?? '').trim();
-  if (
-    value === 'Mode & Caftans' ||
-    value === 'Beauté & Cosmétiques' ||
-    value === 'Maison & Déco' ||
-    value === 'Électronique' ||
-    value === 'Fripe/Vintage'
-  ) {
-    return value;
-  }
-  if (value.toLowerCase().includes('beaut')) return 'Beauté & Cosmétiques';
-  if (value.toLowerCase().includes('maison')) return 'Maison & Déco';
-  if (value.toLowerCase().includes('fripe')) return 'Fripe/Vintage';
-  if (value.toLowerCase().includes('elect') || value.toLowerCase().includes('élect')) {
-    return 'Électronique';
-  }
+  const fold = stripAccentsLower(value);
+  if (!fold) return 'Mode & Caftans';
+  if (fold.includes('caftan') || fold.includes('mode')) return 'Mode & Caftans';
+  if (fold.includes('beaut') || fold.includes('cosmet')) return 'Beauté & Cosmétiques';
+  if (fold.includes('parfum') || fold.includes('oud')) return 'Parfums & Oud';
+  if (fold.includes('bijou') || fold.includes('horlog')) return 'Bijoux & Horlogerie';
+  if (fold.includes('chaussur') || fold.includes('sac')) return 'Chaussures & Sacs';
+  if (fold.includes('maison') || fold.includes('deco')) return 'Maison & Déco';
+  if (fold.includes('cuisin') || fold.includes('electromen')) return 'Cuisine & Électroménager';
+  if (fold.includes('elect')) return 'Électronique';
+  if (fold.includes('enfant') || fold.includes('bebe')) return 'Enfants & Bébé';
+  if (fold.includes('aliment') || fold.includes('terroir')) return 'Alimentation & Terroir';
+  if (fold.includes('sport') || fold.includes('loisir')) return 'Sport & Loisirs';
+  if (fold.includes('auto') || fold.includes('moto')) return 'Auto & Moto';
+  if (fold.includes('fripe') || fold.includes('vintage')) return 'Fripe/Vintage';
+  if (fold === 'autre') return 'Autre';
   return 'Mode & Caftans';
 }
 
+const CITY_LOOKUP: Array<[string, City]> = [
+  ['casablanca', 'Casablanca'],
+  ['rabat', 'Rabat'],
+  ['marrakech', 'Marrakech'],
+  ['fes', 'Fès'],
+  ['tanger', 'Tanger'],
+  ['agadir', 'Agadir'],
+  ['meknes', 'Meknès'],
+  ['oujda', 'Oujda'],
+  ['kenitra', 'Kénitra'],
+  ['tetouan', 'Tétouan'],
+  ['sale', 'Salé'],
+  ['mohammedia', 'Mohammédia'],
+  ['el jadida', 'El Jadida'],
+  ['safi', 'Safi'],
+  ['beni mellal', 'Béni Mellal'],
+  ['nador', 'Nador'],
+  ['essaouira', 'Essaouira'],
+  ['ouarzazate', 'Ouarzazate'],
+  ['laayoune', 'Laâyoune'],
+  ['dakhla', 'Dakhla'],
+  ['autre', 'Autre'],
+];
+
 function normalizeCity(raw: string | null | undefined): City {
-  const value = (raw ?? '').trim();
-  if (
-    value === 'Casablanca' ||
-    value === 'Rabat' ||
-    value === 'Marrakech' ||
-    value === 'Fès' ||
-    value === 'Tanger' ||
-    value === 'Agadir' ||
-    value === 'Autre'
-  ) {
-    return value;
-  }
-  return 'Autre';
+  const fold = stripAccentsLower(raw ?? '');
+  const hit = CITY_LOOKUP.find(([key]) => key === fold);
+  return hit ? hit[1] : 'Autre';
 }
 
 function categoryDefaultVisual(category: Category): ArtworkTheme {
   switch (category) {
     case 'Beauté & Cosmétiques':
+    case 'Parfums & Oud':
       return 'rose-skincare';
+    case 'Bijoux & Horlogerie':
+      return 'medina-accessories';
+    case 'Chaussures & Sacs':
+      return 'silk-scarves';
     case 'Maison & Déco':
+    case 'Cuisine & Électroménager':
       return 'home-ceramics';
     case 'Électronique':
+    case 'Sport & Loisirs':
+    case 'Auto & Moto':
       return 'tech-studio';
+    case 'Alimentation & Terroir':
+      return 'argan-botanical';
+    case 'Enfants & Bébé':
+      return 'minimal-tailoring';
     case 'Fripe/Vintage':
       return 'vintage-archive';
     default:
