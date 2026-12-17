@@ -37,6 +37,7 @@ export function PendingModerationSection() {
   const [existingShops, setExistingShops] = useState<Shop[]>([]);
   const [attachedSlugById, setAttachedSlugById] = useState<Record<string, string>>({});
   const [editedNameById, setEditedNameById] = useState<Record<string, string>>({});
+  const [confirmDistinctById, setConfirmDistinctById] = useState<Record<string, boolean>>({});
 
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -73,7 +74,8 @@ export function PendingModerationSection() {
         );
         const safeMatch = matches.find(
           (m) =>
-            (m.matchType === 'exact_key' && !m.whatsappConflicts) ||
+            ((m.matchType === 'exact_key' || m.matchType === 'phonetic') &&
+              !m.whatsappConflicts) ||
             m.matchType === 'whatsapp'
         );
         if (safeMatch) {
@@ -81,6 +83,7 @@ export function PendingModerationSection() {
         }
       }
       setAttachedSlugById(defaultAttach);
+      setConfirmDistinctById({});
       setLoading(false);
       return;
     }
@@ -114,6 +117,18 @@ export function PendingModerationSection() {
       ? existingShops.find((s) => s.slug === chosenSlug)
       : undefined;
     const customName = (editedNameById[item.id] ?? item.boutiqueName).trim();
+
+    if (!chosenShop && item.source === 'supabase') {
+      const topMatch = findSimilarBoutiques(
+        customName,
+        item.whatsappNumber,
+        existingShops
+      )[0];
+      if (topMatch && !confirmDistinctById[item.id]) {
+        setErrorMsg(t.admin.similarityConfirmRequired.replace('{name}', topMatch.shop.name));
+        return;
+      }
+    }
 
     setBusyId(item.id);
     if (item.source === 'supabase') {
@@ -278,31 +293,52 @@ export function PendingModerationSection() {
 
                   {topMatch && (
                     <div
-                      className={`p-3 rounded-md border text-xs space-y-1 ${
+                      className={`p-3 rounded-md border text-xs space-y-2 ${
                         topMatch.whatsappConflicts
                           ? 'bg-live-red-soft border-live-red/30 text-live-red'
-                          : topMatch.matchType === 'fuzzy'
+                          : topMatch.matchType === 'fuzzy' || topMatch.matchType === 'phonetic'
                             ? 'bg-accent-amber-soft border-accent-amber/30 text-accent-amber'
                             : 'bg-accent-blue-soft border-accent-blue/30 text-accent-blue'
                       }`}
                     >
-                      <div className="flex items-start gap-2 font-semibold">
-                        {topMatch.whatsappConflicts ? (
-                          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                        ) : (
-                          <Link2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 font-semibold">
+                          {topMatch.whatsappConflicts ? (
+                            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                          ) : (
+                            <Link2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                          )}
+                          <span>
+                            {topMatch.whatsappConflicts
+                              ? t.admin.moderationWhatsappConflict
+                                  .replace('{name}', topMatch.shop.name)
+                                  .replace('{phone}', topMatch.shop.whatsappNumber || '—')
+                              : topMatch.matchType === 'whatsapp'
+                                ? t.admin.moderationMatchWhatsapp.replace('{name}', topMatch.shop.name)
+                                : topMatch.matchType === 'exact_key'
+                                  ? t.admin.moderationMatchExact.replace('{name}', topMatch.shop.name)
+                                  : t.admin.moderationMatchFuzzy.replace('{name}', topMatch.shop.name)}
+                          </span>
+                        </div>
+                        {selectedSlug !== topMatch.shop.slug && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAttachedSlugById((prev) => ({
+                                ...prev,
+                                [item.id]: topMatch.shop.slug,
+                              }));
+                              setConfirmDistinctById((prev) => ({
+                                ...prev,
+                                [item.id]: false,
+                              }));
+                              setErrorMsg(null);
+                            }}
+                            className="px-2 py-1 rounded bg-surface border border-border-hairline text-ink font-semibold hover:bg-surface-muted transition-colors shrink-0"
+                          >
+                            {t.admin.useExistingBtn.replace('{name}', topMatch.shop.name)}
+                          </button>
                         )}
-                        <span>
-                          {topMatch.whatsappConflicts
-                            ? t.admin.moderationWhatsappConflict
-                                .replace('{name}', topMatch.shop.name)
-                                .replace('{phone}', topMatch.shop.whatsappNumber || '—')
-                            : topMatch.matchType === 'whatsapp'
-                              ? t.admin.moderationMatchWhatsapp.replace('{name}', topMatch.shop.name)
-                              : topMatch.matchType === 'exact_key'
-                                ? t.admin.moderationMatchExact.replace('{name}', topMatch.shop.name)
-                                : t.admin.moderationMatchFuzzy.replace('{name}', topMatch.shop.name)}
-                        </span>
                       </div>
                     </div>
                   )}
@@ -315,12 +351,16 @@ export function PendingModerationSection() {
                         </label>
                         <select
                           value={selectedSlug}
-                          onChange={(e) =>
+                          onChange={(e) => {
                             setAttachedSlugById((prev) => ({
                               ...prev,
                               [item.id]: e.target.value,
-                            }))
-                          }
+                            }));
+                            setConfirmDistinctById((prev) => ({
+                              ...prev,
+                              [item.id]: false,
+                            }));
+                          }}
                           className="w-full min-h-[40px] px-2.5 py-1.5 text-xs bg-surface border border-border-hairline rounded text-ink focus:border-ink/40 focus:outline-none"
                         >
                           <option value="">
@@ -335,22 +375,50 @@ export function PendingModerationSection() {
                       </div>
 
                       {!selectedSlug && (
-                        <div>
-                          <label className="block text-[11px] font-semibold text-ink-muted mb-1">
-                            {t.admin.moderationRenameLabel}
-                          </label>
-                          <input
-                            type="text"
-                            value={currentName}
-                            onChange={(e) =>
-                              setEditedNameById((prev) => ({
-                                ...prev,
-                                [item.id]: e.target.value,
-                              }))
-                            }
-                            className="w-full min-h-[38px] px-2.5 py-1 text-xs bg-surface border border-border-hairline rounded text-ink focus:border-ink/40 focus:outline-none"
-                          />
-                        </div>
+                        <>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                              {t.admin.moderationRenameLabel}
+                            </label>
+                            <input
+                              type="text"
+                              value={currentName}
+                              onChange={(e) => {
+                                setEditedNameById((prev) => ({
+                                  ...prev,
+                                  [item.id]: e.target.value,
+                                }));
+                                setConfirmDistinctById((prev) => ({
+                                  ...prev,
+                                  [item.id]: false,
+                                }));
+                              }}
+                              className="w-full min-h-[38px] px-2.5 py-1 text-xs bg-surface border border-border-hairline rounded text-ink focus:border-ink/40 focus:outline-none"
+                            />
+                          </div>
+
+                          {topMatch && (
+                            <label className="flex items-start gap-2 text-xs text-ink cursor-pointer pt-1">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(confirmDistinctById[item.id])}
+                                onChange={(e) =>
+                                  setConfirmDistinctById((prev) => ({
+                                    ...prev,
+                                    [item.id]: e.target.checked,
+                                  }))
+                                }
+                                className="mt-0.5 w-4 h-4 accent-accent-amber shrink-0"
+                              />
+                              <span>
+                                {t.admin.confirmNewDespiteSimilarity.replace(
+                                  '{name}',
+                                  topMatch.shop.name
+                                )}
+                              </span>
+                            </label>
+                          )}
+                        </>
                       )}
                     </div>
                   )}
