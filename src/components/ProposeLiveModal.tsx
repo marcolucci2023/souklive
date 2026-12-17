@@ -11,7 +11,11 @@ import {
 } from '../lib/supabase';
 import type { Category, City, Platform } from '../types';
 import { fromCasablancaDateTimeInput, toCasablancaDateTimeInput } from '../utils/date';
-import { findSimilarBoutiques, normalizeBoutiqueKey } from '../utils/slug';
+import {
+  findSimilarBoutiques,
+  normalizeBoutiqueKey,
+  phoneticBoutiqueKey,
+} from '../utils/slug';
 import { isValidWhatsAppNumber } from '../utils/whatsapp';
 import { ImageUploadField } from './ImageUploadField';
 
@@ -51,6 +55,7 @@ export function ProposeLiveModal({ open, onClose }: ProposeLiveModalProps) {
   const [submitted, setSubmitted] = useState(false);
   const [knownBoutiques, setKnownBoutiques] = useState<PublicBoutiqueSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [confirmedDifferentShop, setConfirmedDifferentShop] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -86,12 +91,15 @@ export function ProposeLiveModal({ open, onClose }: ProposeLiveModalProps) {
     const raw = boutiqueName.trim();
     if (raw.length < 2) return [];
     const key = normalizeBoutiqueKey(raw);
+    const pKey = phoneticBoutiqueKey(raw);
     const lower = raw.toLowerCase();
     return knownBoutiques
       .filter((b) => {
         const bKey = normalizeBoutiqueKey(b.name);
+        const bPhonetic = phoneticBoutiqueKey(b.name);
         return (
           (key && bKey.includes(key)) ||
+          (pKey.length >= 3 && bPhonetic.includes(pKey)) ||
           b.name.toLowerCase().includes(lower)
         );
       })
@@ -120,7 +128,7 @@ export function ProposeLiveModal({ open, onClose }: ProposeLiveModalProps) {
     const top = hits[0];
     if (!top) return null;
     if (top.shop.name.trim() === raw) return null;
-    return top.shop;
+    return top;
   }, [boutiqueName, knownBoutiques]);
 
   const selectSuggestedBoutique = (b: {
@@ -132,6 +140,8 @@ export function ProposeLiveModal({ open, onClose }: ProposeLiveModalProps) {
     setCity(b.city);
     setCategory(b.primaryCategory);
     setShowSuggestions(false);
+    setConfirmedDifferentShop(false);
+    setErrorMsg(null);
   };
 
   if (!open) return null;
@@ -149,6 +159,7 @@ export function ProposeLiveModal({ open, onClose }: ProposeLiveModalProps) {
     );
     setTitleFr('');
     setCndpConfirmed(false);
+    setConfirmedDifferentShop(false);
     setErrorMsg(null);
     setSubmitted(false);
   };
@@ -189,9 +200,25 @@ export function ProposeLiveModal({ open, onClose }: ProposeLiveModalProps) {
       return;
     }
 
+    if (
+      closeBoutiqueMatch &&
+      closeBoutiqueMatch.matchType !== 'exact_key' &&
+      !confirmedDifferentShop
+    ) {
+      setErrorMsg(
+        t.proposeLive.duplicateGuardError.replace('{name}', closeBoutiqueMatch.shop.name)
+      );
+      return;
+    }
+
+    const resolvedBoutiqueName =
+      closeBoutiqueMatch?.matchType === 'exact_key'
+        ? closeBoutiqueMatch.shop.name
+        : boutiqueName.trim();
+
     const startsAtIso = fromCasablancaDateTimeInput(dateTimeInput);
     const payload = {
-      boutiqueName: boutiqueName.trim(),
+      boutiqueName: resolvedBoutiqueName,
       city,
       category,
       platform,
@@ -296,6 +323,7 @@ export function ProposeLiveModal({ open, onClose }: ProposeLiveModalProps) {
                 onChange={(e) => {
                   setBoutiqueName(e.target.value);
                   setShowSuggestions(true);
+                  setConfirmedDifferentShop(false);
                 }}
                 placeholder={t.proposeLive.boutiquePlaceholder}
                 className="w-full min-h-[44px] px-3 py-2 text-sm bg-canvas border border-border-hairline rounded-md text-ink placeholder:text-ink-muted/60 focus:border-ink/40 focus:outline-none"
@@ -329,19 +357,37 @@ export function ProposeLiveModal({ open, onClose }: ProposeLiveModalProps) {
               )}
 
               {closeBoutiqueMatch && (
-                <div className="mt-2 p-2.5 rounded-md bg-accent-amber-soft border border-accent-amber/30 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-ink">
-                    {t.proposeLive.existingBoutiquePrompt}{' '}
-                    <strong className="font-semibold">{closeBoutiqueMatch.name}</strong> (
-                    {t.cities[closeBoutiqueMatch.city]})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => selectSuggestedBoutique(closeBoutiqueMatch)}
-                    className="px-2.5 py-1 rounded bg-surface border border-border-hairline font-semibold text-ink hover:bg-surface-muted transition-colors"
-                  >
-                    {t.proposeLive.useExistingBoutique}
-                  </button>
+                <div className="mt-2 p-3 rounded-md bg-accent-amber-soft border border-accent-amber/35 space-y-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-ink">
+                      {t.proposeLive.existingBoutiquePrompt}{' '}
+                      <strong className="font-semibold">{closeBoutiqueMatch.shop.name}</strong> (
+                      {t.cities[closeBoutiqueMatch.shop.city]})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => selectSuggestedBoutique(closeBoutiqueMatch.shop)}
+                      className="px-2.5 py-1.5 rounded bg-surface border border-border-hairline font-semibold text-ink hover:bg-surface-muted transition-colors"
+                    >
+                      {t.proposeLive.useExistingBoutique}
+                    </button>
+                  </div>
+                  {closeBoutiqueMatch.matchType !== 'exact_key' && (
+                    <label className="flex items-start gap-2 pt-1.5 border-t border-accent-amber/20 cursor-pointer text-ink">
+                      <input
+                        type="checkbox"
+                        checked={confirmedDifferentShop}
+                        onChange={(e) => setConfirmedDifferentShop(e.target.checked)}
+                        className="mt-0.5 w-4 h-4 accent-accent-amber shrink-0"
+                      />
+                      <span>
+                        {t.proposeLive.confirmDifferentBoutique.replace(
+                          '{name}',
+                          closeBoutiqueMatch.shop.name
+                        )}
+                      </span>
+                    </label>
+                  )}
                 </div>
               )}
             </div>
