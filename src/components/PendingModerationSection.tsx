@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   Calendar,
   Check,
   CheckCircle2,
   ExternalLink,
+  Link2,
   MapPin,
   MessageCircle,
   RefreshCw,
@@ -18,10 +20,12 @@ import {
   approveSupabaseLive,
   deleteSupabaseLive,
   fetchPendingSupabaseLives,
+  fetchSupabaseBoutiques,
   isSupabaseConfigured,
 } from '../lib/supabase';
-import type { PendingLiveItem } from '../types';
+import type { PendingLiveItem, Shop } from '../types';
 import { formatCasablancaDateTime } from '../utils/date';
+import { findSimilarBoutiques } from '../utils/slug';
 import { PlatformIcon } from './PlatformIcon';
 
 export function PendingModerationSection() {
@@ -30,6 +34,10 @@ export function PendingModerationSection() {
   const { lang, t } = useLanguage();
 
   const [items, setItems] = useState<PendingLiveItem[]>([]);
+  const [existingShops, setExistingShops] = useState<Shop[]>([]);
+  const [attachedSlugById, setAttachedSlugById] = useState<Record<string, string>>({});
+  const [editedNameById, setEditedNameById] = useState<Record<string, string>>({});
+
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -41,17 +49,48 @@ export function PendingModerationSection() {
     setErrorMsg(null);
 
     if (isSupabaseConfigured) {
-      const supabaseResult = await fetchPendingSupabaseLives();
+      const [supabaseResult, boutiquesResult] = await Promise.all([
+        fetchPendingSupabaseLives(),
+        fetchSupabaseBoutiques(),
+      ]);
       if (supabaseResult.error) {
         setErrorMsg(supabaseResult.error);
       }
+      const verifiedShops = boutiquesResult.boutiques
+        .filter((b) => b.verifiedLivesCount > 0 || b.shop.isVerified)
+        .map((b) => b.shop);
+
       setItems(supabaseResult.items);
+      setExistingShops(verifiedShops);
+
+      // Auto-select obvious normalized/WhatsApp match without WhatsApp conflict
+      const defaultAttach: Record<string, string> = {};
+      for (const pending of supabaseResult.items) {
+        const matches = findSimilarBoutiques(
+          pending.boutiqueName,
+          pending.whatsappNumber,
+          verifiedShops
+        );
+        const safeMatch = matches.find(
+          (m) =>
+            (m.matchType === 'exact_key' && !m.whatsappConflicts) ||
+            m.matchType === 'whatsapp'
+        );
+        if (safeMatch) {
+          defaultAttach[pending.id] = safeMatch.shop.slug;
+        }
+      }
+      setAttachedSlugById(defaultAttach);
       setLoading(false);
       return;
     }
 
-    const localItems = await service.getPendingLiveProposals();
+    const [localItems, localShops] = await Promise.all([
+      service.getPendingLiveProposals(),
+      service.getShops({ includeInactive: false }),
+    ]);
     setItems(localItems);
+    setExistingShops(localShops);
     setLoading(false);
   }, [isAdmin, session?.access_token, service]);
 
@@ -70,9 +109,20 @@ export function PendingModerationSection() {
       return;
     }
 
+    const chosenSlug = attachedSlugById[item.id] ?? '';
+    const chosenShop = chosenSlug
+      ? existingShops.find((s) => s.slug === chosenSlug)
+      : undefined;
+    const customName = (editedNameById[item.id] ?? item.boutiqueName).trim();
+
     setBusyId(item.id);
     if (item.source === 'supabase') {
-      const { error } = await approveSupabaseLive(item.id);
+      const { error } = await approveSupabaseLive(item.id, {
+        boutiqueName: chosenShop ? chosenShop.name : customName,
+        shopSlug: chosenShop?.slug,
+        city: chosenShop?.city,
+        category: chosenShop?.primaryCategory,
+      });
       if (error) {
         setBusyId(null);
         setErrorMsg(error);
@@ -184,6 +234,15 @@ export function PendingModerationSection() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {items.map((item) => {
             const isBusy = busyId === item.id;
+            const currentName = editedNameById[item.id] ?? item.boutiqueName;
+            const matches = findSimilarBoutiques(
+              currentName,
+              item.whatsappNumber,
+              existingShops
+            );
+            const topMatch = matches[0];
+            const selectedSlug = attachedSlugById[item.id] ?? '';
+
             return (
               <article
                 key={`${item.source}-${item.id}`}
@@ -214,6 +273,85 @@ export function PendingModerationSection() {
                         loading="lazy"
                         className="w-full h-full object-cover"
                       />
+                    </div>
+                  )}
+
+                  {topMatch && (
+                    <div
+                      className={`p-3 rounded-md border text-xs space-y-1 ${
+                        topMatch.whatsappConflicts
+                          ? 'bg-live-red-soft border-live-red/30 text-live-red'
+                          : topMatch.matchType === 'fuzzy'
+                            ? 'bg-accent-amber-soft border-accent-amber/30 text-accent-amber'
+                            : 'bg-accent-blue-soft border-accent-blue/30 text-accent-blue'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2 font-semibold">
+                        {topMatch.whatsappConflicts ? (
+                          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                        ) : (
+                          <Link2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {topMatch.whatsappConflicts
+                            ? t.admin.moderationWhatsappConflict
+                                .replace('{name}', topMatch.shop.name)
+                                .replace('{phone}', topMatch.shop.whatsappNumber || '—')
+                            : topMatch.matchType === 'whatsapp'
+                              ? t.admin.moderationMatchWhatsapp.replace('{name}', topMatch.shop.name)
+                              : topMatch.matchType === 'exact_key'
+                                ? t.admin.moderationMatchExact.replace('{name}', topMatch.shop.name)
+                                : t.admin.moderationMatchFuzzy.replace('{name}', topMatch.shop.name)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {isSupabaseConfigured && existingShops.length > 0 && (
+                    <div className="p-3 rounded-md bg-canvas border border-border-hairline space-y-2.5">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                          {t.admin.moderationAttachLabel}
+                        </label>
+                        <select
+                          value={selectedSlug}
+                          onChange={(e) =>
+                            setAttachedSlugById((prev) => ({
+                              ...prev,
+                              [item.id]: e.target.value,
+                            }))
+                          }
+                          className="w-full min-h-[40px] px-2.5 py-1.5 text-xs bg-surface border border-border-hairline rounded text-ink focus:border-ink/40 focus:outline-none"
+                        >
+                          <option value="">
+                            {t.admin.moderationCreateNewOption.replace('{name}', currentName)}
+                          </option>
+                          {existingShops.map((shop) => (
+                            <option key={shop.slug} value={shop.slug}>
+                              {shop.name} ({t.cities[shop.city]})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {!selectedSlug && (
+                        <div>
+                          <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                            {t.admin.moderationRenameLabel}
+                          </label>
+                          <input
+                            type="text"
+                            value={currentName}
+                            onChange={(e) =>
+                              setEditedNameById((prev) => ({
+                                ...prev,
+                                [item.id]: e.target.value,
+                              }))
+                            }
+                            className="w-full min-h-[38px] px-2.5 py-1 text-xs bg-surface border border-border-hairline rounded text-ink focus:border-ink/40 focus:outline-none"
+                          />
+                        </div>
+                      )}
                     </div>
                   )}
 
