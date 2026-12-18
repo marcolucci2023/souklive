@@ -11,6 +11,7 @@ export const APP_CONFIG = {
 
 export const CATEGORIES: readonly Category[] = [
   'Mode & Caftans',
+  'Vetements',
   'Beauté & Cosmétiques',
   'Parfums & Oud',
   'Maison & Déco',
