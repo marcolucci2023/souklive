@@ -8,6 +8,7 @@ export type StatusTab = 'all' | 'live' | 'scheduled' | 'ended';
 
 export type Category =
   | 'Mode & Caftans'
+  | 'Vetements'
   | 'Beauté & Cosmétiques'
   | 'Maison & Déco'
   | 'Électronique'
