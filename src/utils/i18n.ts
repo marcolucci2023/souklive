@@ -156,6 +156,7 @@ export const TRANSLATIONS = {
     } satisfies Record<LiveStatus, string>,
     categories: {
       'Mode & Caftans': 'Mode & Caftans',
+      'Vetements' : 'Vetements',
       'Beauté & Cosmétiques': 'Beauté & Cosmétiques',
       'Parfums & Oud': 'Parfums & Oud',
       'Bijoux & Horlogerie': 'Bijoux & Horlogerie',
@@ -167,7 +168,6 @@ export const TRANSLATIONS = {
       'Alimentation & Terroir': 'Alimentation & Terroir',
       'Sport & Loisirs': 'Sport & Loisirs',
       'Auto & Moto': 'Auto & Moto',
-      'Fripe/Vintage': 'Fripe/Vintage',
       Autre: 'Autre',
     } satisfies Record<Category, string>,
     cities: {
