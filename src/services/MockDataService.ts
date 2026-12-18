@@ -258,6 +258,7 @@ export class MockDataService implements DataService {
 
     const visualMap: Record<LiveProposalInput['category'], ArtworkTheme> = {
       'Mode & Caftans': 'caftan-atelier',
+      Vêtements: 'minimal-tailoring',
       'Beauté & Cosmétiques': 'rose-skincare',
       'Parfums & Oud': 'rose-skincare',
       'Bijoux & Horlogerie': 'medina-accessories',
