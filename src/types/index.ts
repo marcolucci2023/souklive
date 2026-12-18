@@ -8,13 +8,18 @@ export type StatusTab = 'all' | 'live' | 'scheduled' | 'ended';
 
 export type Category =
   | 'Mode & Caftans'
-  | 'Vetements'
+  | 'Vêtements'
   | 'Beauté & Cosmétiques'
   | 'Maison & Déco'
   | 'Électronique'
+  | 'Fripe/Vintage'
   | 'Bijoux & Horlogerie'
   | 'Parfums & Oud'
   | 'Chaussures & Sacs'
+  | 'Cuisine & Électroménager'
+  | 'Enfants & Bébé'
+  | 'Alimentation & Terroir'
+  | 'Sport & Loisirs'
   | 'Auto & Moto'
   | 'Autre';
 
