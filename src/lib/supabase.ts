@@ -15,6 +15,7 @@ import type {
   SupabaseProductRow,
   SupabaseShopRow,
 } from '../types';
+import { CATEGORIES, CITIES } from '../config';
 import { cleanWhatsAppNumber } from '../utils/whatsapp';
 import { normalizeBoutiqueKey, shopSlugFromName, slugify } from '../utils/slug';
 
@@ -152,6 +153,11 @@ function normalizeCategory(raw: string | null | undefined): Category {
   const value = (raw ?? '').trim();
   const fold = stripAccentsLower(value);
   if (!fold) return 'Mode & Caftans';
+
+  const exactMatch = CATEGORIES.find((c) => stripAccentsLower(c) === fold);
+  if (exactMatch) return exactMatch;
+
+  if (fold.includes('vetement') || value.includes('ملابس')) return 'Vêtements';
   if (fold.includes('caftan') || fold.includes('mode')) return 'Mode & Caftans';
   if (fold.includes('beaut') || fold.includes('cosmet')) return 'Beauté & Cosmétiques';
   if (fold.includes('parfum') || fold.includes('oud')) return 'Parfums & Oud';
@@ -164,39 +170,16 @@ function normalizeCategory(raw: string | null | undefined): Category {
   if (fold.includes('aliment') || fold.includes('terroir')) return 'Alimentation & Terroir';
   if (fold.includes('sport') || fold.includes('loisir')) return 'Sport & Loisirs';
   if (fold.includes('auto') || fold.includes('moto')) return 'Auto & Moto';
-  if (fold.includes('Vetements') || fold.includes('Vetements')) return 'Vetements';
+  if (fold.includes('fripe') || fold.includes('vintage')) return 'Fripe/Vintage';
   if (fold === 'autre') return 'Autre';
   return 'Mode & Caftans';
 }
 
-const CITY_LOOKUP: Array<[string, City]> = [
-  ['casablanca', 'Casablanca'],
-  ['rabat', 'Rabat'],
-  ['marrakech', 'Marrakech'],
-  ['fes', 'Fès'],
-  ['tanger', 'Tanger'],
-  ['agadir', 'Agadir'],
-  ['meknes', 'Meknès'],
-  ['oujda', 'Oujda'],
-  ['kenitra', 'Kénitra'],
-  ['tetouan', 'Tétouan'],
-  ['sale', 'Salé'],
-  ['mohammedia', 'Mohammédia'],
-  ['el jadida', 'El Jadida'],
-  ['safi', 'Safi'],
-  ['beni mellal', 'Béni Mellal'],
-  ['nador', 'Nador'],
-  ['essaouira', 'Essaouira'],
-  ['ouarzazate', 'Ouarzazate'],
-  ['laayoune', 'Laâyoune'],
-  ['dakhla', 'Dakhla'],
-  ['autre', 'Autre'],
-];
-
 function normalizeCity(raw: string | null | undefined): City {
   const fold = stripAccentsLower(raw ?? '');
-  const hit = CITY_LOOKUP.find(([key]) => key === fold);
-  return hit ? hit[1] : 'Autre';
+  if (!fold) return 'Autre';
+  const exactMatch = CITIES.find((c) => stripAccentsLower(c) === fold);
+  return exactMatch ?? 'Autre';
 }
 
 function categoryDefaultVisual(category: Category): ArtworkTheme {
@@ -218,9 +201,10 @@ function categoryDefaultVisual(category: Category): ArtworkTheme {
     case 'Alimentation & Terroir':
       return 'argan-botanical';
     case 'Enfants & Bébé':
+    case 'Vêtements':
       return 'minimal-tailoring';
-    case 'Vetements':
-      return 'Vetements';
+    case 'Fripe/Vintage':
+      return 'vintage-archive';
     default:
       return 'caftan-atelier';
   }
