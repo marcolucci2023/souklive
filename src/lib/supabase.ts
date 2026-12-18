@@ -164,7 +164,7 @@ function normalizeCategory(raw: string | null | undefined): Category {
   if (fold.includes('aliment') || fold.includes('terroir')) return 'Alimentation & Terroir';
   if (fold.includes('sport') || fold.includes('loisir')) return 'Sport & Loisirs';
   if (fold.includes('auto') || fold.includes('moto')) return 'Auto & Moto';
-  if (fold.includes('fripe') || fold.includes('vintage')) return 'Fripe/Vintage';
+  if (fold.includes('Vetements') || fold.includes('Vetements')) return 'Vetements';
   if (fold === 'autre') return 'Autre';
   return 'Mode & Caftans';
 }
@@ -219,8 +219,8 @@ function categoryDefaultVisual(category: Category): ArtworkTheme {
       return 'argan-botanical';
     case 'Enfants & Bébé':
       return 'minimal-tailoring';
-    case 'Fripe/Vintage':
-      return 'vintage-archive';
+    case 'Vetements':
+      return 'Vetements';
     default:
       return 'caftan-atelier';
   }
