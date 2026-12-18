@@ -156,7 +156,7 @@ export const TRANSLATIONS = {
     } satisfies Record<LiveStatus, string>,
     categories: {
       'Mode & Caftans': 'Mode & Caftans',
-      'Vetements' : 'Vetements',
+      Vêtements: 'Vêtements',
       'Beauté & Cosmétiques': 'Beauté & Cosmétiques',
       'Parfums & Oud': 'Parfums & Oud',
       'Bijoux & Horlogerie': 'Bijoux & Horlogerie',
@@ -168,6 +168,7 @@ export const TRANSLATIONS = {
       'Alimentation & Terroir': 'Alimentation & Terroir',
       'Sport & Loisirs': 'Sport & Loisirs',
       'Auto & Moto': 'Auto & Moto',
+      'Fripe/Vintage': 'Fripe/Vintage',
       Autre: 'Autre',
     } satisfies Record<Category, string>,
     cities: {
@@ -587,6 +588,7 @@ export const TRANSLATIONS = {
     } satisfies Record<LiveStatus, string>,
     categories: {
       'Mode & Caftans': 'أزياء وقفاطين',
+      Vêtements: 'ملابس',
       'Beauté & Cosmétiques': 'تجميل وعناية',
       'Parfums & Oud': 'عطور وعود',
       'Bijoux & Horlogerie': 'مجوهرات وساعات',
