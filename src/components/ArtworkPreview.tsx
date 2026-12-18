@@ -100,6 +100,7 @@ function defaultThemeForCategory(category: Category): ArtworkTheme {
     case 'Alimentation & Terroir':
       return 'argan-botanical';
     case 'Enfants & Bébé':
+    case 'Vêtements':
       return 'minimal-tailoring';
     case 'Fripe/Vintage':
       return 'vintage-archive';
