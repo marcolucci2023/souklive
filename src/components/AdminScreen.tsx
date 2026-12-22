@@ -65,7 +65,11 @@ export function AdminScreen({ onBack }: AdminScreenProps) {
     ] = await Promise.all([
       supabase.from('sellers').select('*').order('created_at', { ascending: false }).limit(100),
       supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(100),
-      supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(100),
+      supabase
+        .from('profiles')
+        .select('id, role, display_name, is_blocked, blocked_at, blocked_reason, created_at, updated_at')
+        .order('created_at', { ascending: false })
+        .limit(100),
       supabase.rpc('get_priority_broken_link_lives'),
     ]);
 
@@ -127,7 +131,7 @@ export function AdminScreen({ onBack }: AdminScreenProps) {
     const q = userQuery.trim().toLowerCase();
     if (!q) return usersList;
     return usersList.filter((u) =>
-      [u.full_name || '', u.city || '', u.role].join(' ').toLowerCase().includes(q)
+      [u.display_name || '', u.role].join(' ').toLowerCase().includes(q)
     );
   }, [usersList, userQuery]);
 
@@ -564,7 +568,7 @@ export function AdminScreen({ onBack }: AdminScreenProps) {
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-extrabold text-[#111315] truncate">
-                          {target.full_name || target.id.slice(0, 8)}
+                          {target.display_name || target.id.slice(0, 8)}
                         </span>
                         {target.is_blocked && (
                           <span className="text-xs font-bold text-rose-700">
@@ -572,15 +576,7 @@ export function AdminScreen({ onBack }: AdminScreenProps) {
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-600">
-                        {roleName}
-                        {target.city && (
-                          <>
-                            {' · '}
-                            {t.cities[target.city as keyof typeof t.cities] || target.city}
-                          </>
-                        )}
-                      </p>
+                      <p className="text-xs text-slate-600">{roleName}</p>
                     </div>
 
                     {!isSelf && (

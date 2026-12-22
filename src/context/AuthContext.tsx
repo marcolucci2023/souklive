@@ -13,7 +13,7 @@ interface AuthContextValue {
   signUpWithEmail: (
     email: string,
     password: string,
-    fullName: string
+    displayName: string
   ) => Promise<{ error: string | null; needsEmailConfirmation: boolean }>;
   signInWithGoogle: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
@@ -32,7 +32,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) return;
 
     const [{ data: profileData }, { data: sellerData }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+      supabase
+        .from('profiles')
+        .select('id, role, display_name, is_blocked, blocked_at, blocked_reason, created_at, updated_at')
+        .eq('id', userId)
+        .maybeSingle(),
       supabase.from('sellers').select('*').eq('user_id', userId).maybeSingle(),
     ]);
 
@@ -94,18 +98,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: error ? error.message : null };
   };
 
-  const signUpWithEmail = async (email: string, password: string, fullName: string) => {
+  const signUpWithEmail = async (email: string, password: string, displayName: string) => {
     if (!supabase) return { error: 'Supabase non configuré', needsEmailConfirmation: false };
 
+    const trimmedDisplayName = displayName.trim();
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
       options: {
         emailRedirectTo: window.location.origin,
-        data: {
-          full_name: fullName.trim(),
-          intended_role: 'buyer',
-        },
+        ...(trimmedDisplayName
+          ? {
+              data: {
+                display_name: trimmedDisplayName,
+              },
+            }
+          : {}),
       },
     });
 

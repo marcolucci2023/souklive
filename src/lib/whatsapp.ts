@@ -34,9 +34,10 @@ function shouldSkipDuplicateClick(
 }
 
 /**
- * Enregistre un clic côté serveur (visiteur anonyme ou utilisateur connecté)
+ * Incrémente un compteur agrégé strictement anonyme côté serveur
+ * (aucun user_id, aucune IP, aucun horodatage individuel enregistré)
  * via la fonction RPC SECURITY DEFINER `public.track_click`.
- * Inclut un garde-fou léger côté session (60s) pour limiter les doubles clics.
+ * Inclut un garde-fou temporaire de session (60s) pour limiter les doubles clics.
  */
 export function trackClick(
   sellerId: string,
@@ -59,6 +60,37 @@ export function trackClick(
     })
   ).catch(() => {
     // Le comptage est non-bloquant pour ne jamais ralentir l’ouverture de WhatsApp ou du live.
+  });
+}
+
+/**
+ * Incrémente anonymement le compteur de vues d’une fiche live (`live_views_count`)
+ * sans enregistrer de donnée personnelle ni d’identifiant utilisateur.
+ */
+export function trackLiveView(liveId: string): void {
+  if (!supabase || !liveId) return;
+
+  try {
+    const key = `souklive_view_ts_${liveId}`;
+    const lastRaw = window.sessionStorage.getItem(key);
+    const now = Date.now();
+    if (lastRaw) {
+      const lastTs = Number(lastRaw);
+      if (Number.isFinite(lastTs) && now - lastTs < CLICK_COOLDOWN_MS) {
+        return;
+      }
+    }
+    window.sessionStorage.setItem(key, String(now));
+  } catch {
+    // Ignorer si sessionStorage est bloqué en navigation privée
+  }
+
+  void Promise.resolve(
+    supabase.rpc('increment_live_view', {
+      p_live_id: liveId,
+    })
+  ).catch(() => {
+    // Comptage anonyme non-bloquant
   });
 }
 

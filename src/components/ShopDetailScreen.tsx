@@ -128,7 +128,7 @@ export function ShopDetailScreen({
       const buyerIds = Array.from(new Set(rawReviews.map((r) => r.buyer_id)));
       const { data: authorsData } = await supabase
         .from('public_profiles')
-        .select('*')
+        .select('id, display_name, created_at')
         .in('id', buyerIds);
 
       const authorMap = new Map<string, PublicProfile>();
@@ -646,7 +646,7 @@ export function ShopDetailScreen({
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-extrabold text-[#111315]">
-                          {rev.author?.full_name || t.auth.roleBadgeBuyer}
+                          {rev.author?.display_name || t.auth.roleBadgeBuyer}
                         </span>
                         {rev.ordered_confirmed && (
                           <>
@@ -687,7 +687,7 @@ export function ShopDetailScreen({
                         setReportTarget({
                           type: 'review',
                           id: rev.id,
-                          label: rev.author?.full_name || undefined,
+                          label: rev.author?.display_name || undefined,
                         })
                       }
                       className="min-h-[36px] inline-flex items-center gap-1 rounded-full px-3 text-xs font-semibold text-slate-500 hover:text-rose-700 hover:bg-rose-50"

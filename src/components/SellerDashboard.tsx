@@ -108,6 +108,7 @@ export function SellerDashboard({
 
   const stats = useMemo(() => {
     const interests = lives.reduce((acc, l) => acc + (l.interests_count || 0), 0);
+    const liveViews = lives.reduce((acc, l) => acc + (l.live_views_count || 0), 0);
     const liveClicks = lives.reduce((acc, l) => acc + (l.clicks_count || 0), 0);
     const whatsappClicks = seller?.whatsapp_clicks_count || 0;
     const soldProducts = products.filter((p) => p.status === 'sold_out').length;
@@ -117,6 +118,7 @@ export function SellerDashboard({
     return {
       followers: seller?.followers_count || 0,
       interests,
+      liveViews,
       liveClicks,
       whatsappClicks,
       conversionRate,
@@ -327,9 +329,10 @@ export function SellerDashboard({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {[
             { label: t.dashboard.statFollowers, value: stats.followers },
+            { label: t.dashboard.statLiveViews, value: stats.liveViews },
             { label: t.dashboard.statInterests, value: stats.interests },
             { label: t.dashboard.statLiveClicks, value: stats.liveClicks },
             { label: t.dashboard.statWhatsappClicks, value: stats.whatsappClicks },

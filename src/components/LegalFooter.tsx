@@ -72,11 +72,28 @@ export function LegalFooter() {
                 <p className="text-xs">{t.legal.sectionHostingBody}</p>
               </section>
 
-              <section className="space-y-1">
+              <section className="space-y-1.5">
                 <h3 className="text-sm font-extrabold text-[#111315]">
                   {t.legal.sectionRightsTitle}
                 </h3>
                 <p className="text-xs">{t.legal.sectionRightsBody}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={`mailto:${t.legal.contactEmail}`}
+                    dir="ltr"
+                    className="inline-flex min-h-[36px] items-center rounded-full border border-teal-200 bg-teal-50 px-3.5 text-xs font-bold text-teal-900 hover:bg-teal-100 transition-colors"
+                  >
+                    {t.legal.contactEmail}
+                  </a>
+                  <a
+                    href={`tel:${t.legal.contactPhone}`}
+                    dir="ltr"
+                    className="inline-flex min-h-[36px] items-center rounded-full border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold text-[#111315] hover:bg-slate-100 transition-colors tabular-nums"
+                  >
+                    {t.legal.contactPhone}
+                  </a>
+                </div>
+                <p className="text-[11px] text-slate-500">{t.legal.contactEmailHint}</p>
               </section>
 
               <section className="space-y-1">

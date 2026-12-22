@@ -19,7 +19,7 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n';
 import { supabase } from '../lib/supabase';
 import { isValidHttpUrl } from '../lib/validation';
-import { buildWhatsAppUrl, downloadLiveCalendarIcs, trackClick } from '../lib/whatsapp';
+import { buildWhatsAppUrl, downloadLiveCalendarIcs, trackClick, trackLiveView } from '../lib/whatsapp';
 import type { LiveWithSeller, Product } from '../types/database';
 import { ReportModal } from './ReportModal';
 
@@ -88,8 +88,13 @@ export function LiveDetailScreen({
       return;
     }
 
-    setLive((liveData as LiveWithSeller | null) ?? null);
+    const loadedLive = (liveData as LiveWithSeller | null) ?? null;
+    setLive(loadedLive);
     setProducts((prodData as Product[]) || []);
+
+    if (loadedLive && loadedLive.status !== 'draft' && !loadedLive.is_hidden) {
+      trackLiveView(loadedLive.id);
+    }
 
     if (user && liveData) {
       const [{ data: interestRow }, { data: reminderRow }] = await Promise.all([

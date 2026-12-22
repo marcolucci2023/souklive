@@ -26,7 +26,7 @@ export function AuthScreen() {
   const { signInWithEmail, signUpWithEmail, signInWithGoogle } = useAuth();
 
   const [mode, setMode] = useState<'signin' | 'signup'>('signup');
-  const [fullName, setFullName] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -61,8 +61,8 @@ export function AuthScreen() {
     }
 
     if (mode === 'signup') {
-      const trimmedName = fullName.trim();
-      if (trimmedName.length < 2 || trimmedName.length > 100) {
+      const trimmedName = displayName.trim();
+      if (trimmedName.length > 0 && (trimmedName.length < 2 || trimmedName.length > 100)) {
         setErrorMsg(t.validation.fullNameLength);
         return;
       }
@@ -243,7 +243,8 @@ export function AuthScreen() {
           {mode === 'signup' && (
             <label className="block space-y-1.5">
               <span className="text-sm font-bold text-[#111315]">
-                {t.auth.fullNameLabel} {t.app.requiredMark}
+                {t.auth.fullNameLabel}{' '}
+                <span className="text-xs font-normal text-slate-500">({t.app.optional})</span>
               </span>
               <div className="relative flex items-center">
                 <User
@@ -252,9 +253,9 @@ export function AuthScreen() {
                 />
                 <input
                   type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
+                  maxLength={100}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
                   placeholder={t.auth.fullNamePlaceholder}
                   className="w-full min-h-[48px] rounded-2xl border border-slate-300 bg-slate-50/60 ps-10 pe-3.5 text-base text-[#111315] placeholder:text-slate-400 focus:bg-white focus:border-teal-700 focus:outline-none"
                 />

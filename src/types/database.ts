@@ -19,10 +19,7 @@ export type ReportStatus = 'pending' | 'reviewed' | 'resolved' | 'dismissed';
 export interface Profile {
   id: string;
   role: UserRole;
-  full_name: string | null;
-  avatar_url: string | null;
-  city: string | null;
-  whatsapp_phone: string | null;
+  display_name: string | null;
   is_blocked: boolean;
   blocked_at: string | null;
   blocked_reason: string | null;
@@ -32,9 +29,7 @@ export interface Profile {
 
 export interface PublicProfile {
   id: string;
-  full_name: string | null;
-  avatar_url: string | null;
-  city: string | null;
+  display_name: string | null;
   created_at: string;
 }
 
@@ -89,6 +84,7 @@ export interface Live {
   interests_count: number;
   clicks_count: number;
   whatsapp_clicks_count: number;
+  live_views_count?: number;
   is_hidden: boolean;
   created_at: string;
   updated_at: string;

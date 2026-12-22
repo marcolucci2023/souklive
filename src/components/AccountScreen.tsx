@@ -12,9 +12,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n';
 import { supabase } from '../lib/supabase';
-import { CITY_KEYS, normalizeMoroccanPhone } from '../lib/validation';
 import type { LivePlatform, LiveStatus } from '../types/database';
-import { LegalFooter } from './LegalFooter';
 
 interface AccountScreenProps {
   onOpenSellerProfile: () => void;
@@ -59,9 +57,7 @@ export function AccountScreen({
   const { t, locale } = useI18n();
   const { user, profile, seller, signOut, refreshAccount } = useAuth();
 
-  const [fullName, setFullName] = useState(profile?.full_name || '');
-  const [city, setCity] = useState(profile?.city || '');
-  const [whatsappPhone, setWhatsappPhone] = useState(profile?.whatsapp_phone || '');
+  const [displayName, setDisplayName] = useState(profile?.display_name || '');
 
   const [reminders, setReminders] = useState<ReminderItem[]>([]);
   const [follows, setFollows] = useState<FollowedShopItem[]>([]);
@@ -71,9 +67,7 @@ export function AccountScreen({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    setFullName(profile?.full_name || '');
-    setCity(profile?.city || '');
-    setWhatsappPhone(profile?.whatsapp_phone || '');
+    setDisplayName(profile?.display_name || '');
   }, [profile]);
 
   const fetchBuyerLists = useCallback(async () => {
@@ -118,19 +112,10 @@ export function AccountScreen({
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    const trimmedName = fullName.trim();
-    if (trimmedName.length < 2 || trimmedName.length > 100) {
+    const trimmedName = displayName.trim();
+    if (trimmedName.length > 0 && (trimmedName.length < 2 || trimmedName.length > 100)) {
       setErrorMsg(t.validation.fullNameLength);
       return;
-    }
-
-    let normalizedPhone: string | null = null;
-    if (whatsappPhone.trim()) {
-      normalizedPhone = normalizeMoroccanPhone(whatsappPhone);
-      if (!normalizedPhone) {
-        setErrorMsg(t.validation.whatsappMorocco);
-        return;
-      }
     }
 
     setSaving(true);
@@ -138,9 +123,7 @@ export function AccountScreen({
       const { error } = await supabase
         .from('profiles')
         .update({
-          full_name: trimmedName,
-          city: city.trim() || null,
-          whatsapp_phone: normalizedPhone,
+          display_name: trimmedName || null,
         })
         .eq('id', user.id);
 
@@ -382,52 +365,24 @@ export function AccountScreen({
         )}
       </section>
 
-      {/* Informations personnelles (WhatsApp privé protégé par RLS) */}
+      {/* Informations minimales du compte (aucun téléphone ni adresse acheteur stockés) */}
       <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4">
         <h2 className="text-lg font-extrabold text-[#111315]">{t.auth.profileSectionTitle}</h2>
 
         <form onSubmit={handleSaveProfile} className="space-y-4" noValidate>
           <label className="block space-y-1.5">
-            <span className="text-sm font-bold text-[#111315]">{t.auth.fullNameLabel}</span>
+            <span className="text-sm font-bold text-[#111315]">
+              {t.auth.fullNameLabel}{' '}
+              <span className="text-xs font-normal text-slate-500">({t.app.optional})</span>
+            </span>
             <input
               type="text"
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              maxLength={100}
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
               placeholder={t.auth.fullNamePlaceholder}
               className="w-full min-h-[48px] rounded-2xl border border-slate-300 bg-slate-50/60 px-3.5 text-base text-[#111315] focus:bg-white focus:border-teal-700 focus:outline-none"
             />
-          </label>
-
-          <label className="block space-y-1.5">
-            <span className="text-sm font-bold text-[#111315]">{t.auth.cityLabel}</span>
-            <select
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              className="w-full min-h-[48px] rounded-2xl border border-slate-300 bg-slate-50/60 px-3.5 text-base text-[#111315] focus:bg-white focus:border-teal-700 focus:outline-none"
-            >
-              <option value="">{t.auth.cityPlaceholder}</option>
-              {CITY_KEYS.map((key) => (
-                <option key={key} value={key}>
-                  {t.cities[key]}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block space-y-1.5">
-            <span className="text-sm font-bold text-[#111315]">
-              {t.auth.buyerWhatsappLabel}
-            </span>
-            <input
-              type="tel"
-              dir="ltr"
-              value={whatsappPhone}
-              onChange={(e) => setWhatsappPhone(e.target.value)}
-              placeholder="+2126XXXXXXXX"
-              className="w-full min-h-[48px] rounded-2xl border border-slate-300 bg-slate-50/60 px-3.5 text-base text-[#111315] focus:bg-white focus:border-teal-700 focus:outline-none"
-            />
-            <span className="block text-xs text-slate-500">{t.auth.buyerWhatsappHint}</span>
           </label>
 
           {errorMsg && (
@@ -455,8 +410,6 @@ export function AccountScreen({
           </button>
         </form>
       </section>
-
-      <LegalFooter />
     </div>
   );
 }

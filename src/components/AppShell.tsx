@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Globe, Home, Radio, Store, User } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { LegalFooter } from './LegalFooter';
 
 export type MainTab = 'home' | 'lives' | 'shops' | 'account';
 
@@ -77,8 +78,9 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
       </header>
 
       {/* Contenu principal */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-24 md:pb-12">
-        {children}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-24 md:pb-12 flex flex-col gap-6">
+        <div className="flex-1">{children}</div>
+        <LegalFooter />
       </main>
 
       {/* Navigation mobile en bas style Whatnot (62px) */}
